@@ -1,6 +1,6 @@
 import { Keyboard, Layers2, RotateCcw, RotateCw } from 'lucide-react'
-import { FACE_DEFAULT_COLOR, STICKER_HEX } from '../lib/cube'
-import type { CubeSize, FaceName, MoveNotation } from '../lib/cube'
+import { FACE_DEFAULT_COLOR, STICKER_HEX } from '../../../lib/cube'
+import type { CubeSize, FaceName, MoveNotation } from '../../../lib/cube'
 
 interface MoveControlsProps {
   cubeSize: CubeSize

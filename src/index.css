@@ -4,16 +4,16 @@
   html,
   body,
   #root {
-    height: 100%;
+    min-height: 100%;
     margin: 0;
     padding: 0;
     background-color: #020617; /* slate-950 */
     color: #f8fafc;
-    overflow: hidden;
+    overflow-x: hidden;
   }
 }
 
-/* Custom subtle scrollbar for move history */
+/* Custom subtle scrollbar */
 ::-webkit-scrollbar {
   height: 6px;
   width: 6px;

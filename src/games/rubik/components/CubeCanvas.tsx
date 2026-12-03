@@ -14,8 +14,8 @@ import {
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { formatTimerMs } from '../lib/cube'
-import type { CubeSize, FaceName, RubiksCubeEngine, SolveResult } from '../lib/cube'
+import { formatTimerMs } from '../../../lib/cube'
+import type { CubeSize, FaceName, RubiksCubeEngine, SolveResult } from '../../../lib/cube'
 
 export interface CanvasGuidedOverlayProps {
   solution: SolveResult

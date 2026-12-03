@@ -1,6 +1,20 @@
-import { Award, Clock, Flame, Shuffle, Trash2, Trophy, X } from 'lucide-react'
-import { WCA_SCRAMBLE_LENGTH, computeFreeplayStats, formatTimerMs } from '../lib/cube'
-import type { CubeSize, FreeplaySolveRecord } from '../lib/cube'
+import {
+  ArrowUpCircle,
+  Award,
+  Clock,
+  Crown,
+  Flame,
+  Loader2,
+  Shuffle,
+  Sparkles,
+  Trash2,
+  Trophy,
+  X,
+} from 'lucide-react'
+import { WCA_SCRAMBLE_LENGTH, computeFreeplayStats, formatTimerMs } from '../../../lib/cube'
+import type { CubeSize, FreeplaySolveRecord } from '../../../lib/cube'
+import { RUBIK_BASE_XP } from '../../../lib/supabase'
+import type { SubmitScoreReward } from '../../../lib/supabase'
 import type { FreeplayTimerPhase } from './CubeCanvas'
 
 interface FreeplayTimerPanelProps {
@@ -11,6 +25,9 @@ interface FreeplayTimerPanelProps {
   scrambleText: string
   isNewPb: boolean
   solves: FreeplaySolveRecord[]
+  isLoggedIn: boolean
+  isSubmittingScore: boolean
+  lastReward: SubmitScoreReward | null
   onNewScramble: () => void
   onDeleteSolve: (id: string) => void
   onClearSolves: () => void
@@ -24,12 +41,16 @@ export function FreeplayTimerPanel({
   scrambleText,
   isNewPb,
   solves,
+  isLoggedIn,
+  isSubmittingScore,
+  lastReward,
   onNewScramble,
   onDeleteSolve,
   onClearSolves,
 }: FreeplayTimerPanelProps) {
   const stats = computeFreeplayStats(solves)
   const scrambleLen = WCA_SCRAMBLE_LENGTH[cubeSize]
+  const baseXp = RUBIK_BASE_XP[cubeSize]
 
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5 backdrop-blur-md">
@@ -47,7 +68,9 @@ export function FreeplayTimerPanel({
       >
         <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase">
           <Clock className="h-3.5 w-3.5 text-cyan-400" />
-          <span className="text-slate-400">Freeplay Timer • {cubeSize}×{cubeSize}</span>
+          <span className="text-slate-400">
+            Freeplay Timer • {cubeSize}×{cubeSize} (+{baseXp} XP cơ bản)
+          </span>
         </div>
 
         <div
@@ -94,6 +117,66 @@ export function FreeplayTimerPanel({
             </span>
           )}
         </div>
+
+        {/* Thẻ thông báo thưởng XP / PB (+50 XP) / SR (+250 XP) từ Supabase */}
+        {phase === 'finished' && (
+          <div className="mt-3 w-full">
+            {isSubmittingScore ? (
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-400" />
+                <span>Đang đồng bộ thành tích &amp; cộng thưởng XP lên Server...</span>
+              </div>
+            ) : lastReward ? (
+              <div
+                className={`flex flex-col gap-1.5 rounded-xl border p-3 text-left ${
+                  lastReward.isNewSr
+                    ? 'border-fuchsia-400/70 bg-gradient-to-r from-fuchsia-950/70 via-purple-950/60 to-cyan-950/70 shadow-lg shadow-fuchsia-500/15'
+                    : lastReward.isNewPb
+                      ? 'border-amber-400/60 bg-gradient-to-r from-amber-950/60 to-emerald-950/50'
+                      : 'border-emerald-500/40 bg-emerald-950/35'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-300">
+                    <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
+                    <span>Chúc mừng! Nhận +{lastReward.xpEarned} XP</span>
+                  </span>
+                  <span className="rounded-full bg-slate-900/90 px-2 py-0.5 font-mono text-[11px] font-bold text-cyan-300">
+                    Lv.{lastReward.newLevel} • {lastReward.newTotalXp} XP
+                  </span>
+                </div>
+
+                {lastReward.isNewSr && (
+                  <div className="flex items-center gap-1.5 rounded-lg border border-fuchsia-400/50 bg-fuchsia-500/20 px-2.5 py-1 text-xs font-bold text-fuchsia-200">
+                    <Crown className="h-4 w-4 shrink-0 text-amber-300" />
+                    <span>PHÁ KỶ LỤC SERVER (SR +250 XP)!</span>
+                  </div>
+                )}
+
+                {lastReward.isNewPb && (
+                  <div className="flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-xs font-bold text-amber-200">
+                    <Trophy className="h-4 w-4 shrink-0 text-amber-300" />
+                    <span>PHÁ KỶ LỤC CÁ NHÂN (PB +50 XP)!</span>
+                  </div>
+                )}
+
+                {lastReward.leveledUp && (
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-300">
+                    <ArrowUpCircle className="h-4 w-4 shrink-0 text-cyan-400" />
+                    <span>Thăng cấp thành công lên Level {lastReward.newLevel}!</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              !isLoggedIn && (
+                <div className="rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2 text-[11px] text-slate-400">
+                  Bạn đang chơi chế độ Khách. Đăng nhập Google trên thanh trên cùng để nhận{' '}
+                  <strong className="text-cyan-300">+{baseXp} XP</strong> và ghi danh lên Bảng xếp hạng!
+                </div>
+              )
+            )}
+          </div>
+        )}
 
         <button
           type="button"
@@ -151,7 +234,7 @@ export function FreeplayTimerPanel({
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between text-xs">
           <span className="font-semibold text-slate-300">
-            Lịch sử {cubeSize}×{cubeSize} ({solves.length} lượt)
+            Lịch sử thiết bị {cubeSize}×{cubeSize} ({solves.length} lượt)
           </span>
           {solves.length > 0 && (
             <button

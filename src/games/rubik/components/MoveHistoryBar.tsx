@@ -1,6 +1,6 @@
 import { History } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import type { MoveNotation } from '../lib/cube'
+import type { MoveNotation } from '../../../lib/cube'
 
 interface MoveHistoryBarProps {
   history: MoveNotation[]

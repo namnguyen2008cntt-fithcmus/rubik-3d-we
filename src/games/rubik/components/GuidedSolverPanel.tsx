@@ -13,7 +13,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import type { CubeSize, SolveResult, SolverMode } from '../lib/cube'
+import type { CubeSize, SolveResult, SolverMode } from '../../../lib/cube'
 
 interface GuidedSolverPanelProps {
   cubeSize: CubeSize

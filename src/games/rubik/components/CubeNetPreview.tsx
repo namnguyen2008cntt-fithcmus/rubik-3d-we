@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Grid3x3, Info, Lock, Paintbrush, RotateCcw } from 'lucide-react'
-import { COLOR_VIETNAMESE_NAME, STICKER_HEX, inferCubeSizeFromState } from '../lib/cube'
-import type { CubeSize, CubeStateNxN, FaceName, StickerColor, ValidationResult } from '../lib/cube'
+import { COLOR_VIETNAMESE_NAME, STICKER_HEX, inferCubeSizeFromState } from '../../../lib/cube'
+import type { CubeSize, CubeStateNxN, FaceName, StickerColor, ValidationResult } from '../../../lib/cube'
 
 interface CubeNetPreviewProps {
   state54: CubeStateNxN

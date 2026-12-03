@@ -1,6 +1,6 @@
 import { CheckCircle2, Layers, Paintbrush, RotateCcw, Shuffle, Sparkles } from 'lucide-react'
-import { WCA_SCRAMBLE_LENGTH } from '../lib/cube'
-import type { CubeSize } from '../lib/cube'
+import { WCA_SCRAMBLE_LENGTH } from '../../../lib/cube'
+import type { CubeSize } from '../../../lib/cube'
 
 interface ActionToolbarProps {
   cubeSize: CubeSize
