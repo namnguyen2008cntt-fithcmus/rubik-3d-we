@@ -1094,7 +1094,7 @@ export function RubikGamePage() {
         (onlineStage === 'playing' && myOnlineFinished)))
 
   return (
-    <div className="flex min-h-[calc(100dvh-64px)] w-full flex-col overflow-x-hidden bg-[#FAF7F2] text-stone-800 lg:h-[calc(100dvh-64px)] lg:overflow-hidden">
+    <div className="flex w-full flex-1 flex-col overflow-x-hidden bg-[#FAF7F2] text-stone-800 lg:min-h-[640px] lg:h-[calc(100dvh-154px)] lg:overflow-hidden">
       {/* Thanh công cụ phụ của game Rubik 3D Master */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6DFD3] bg-[#F5EFE6]/85 px-3 py-2 backdrop-blur-sm sm:px-5">
         <div className="flex items-center gap-2">

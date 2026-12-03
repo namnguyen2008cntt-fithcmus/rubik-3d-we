@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { Footer } from './components/Footer'
 import { GlobalNavbar } from './components/GlobalNavbar'
 import { AuthProvider } from './contexts/AuthContext'
 import { CaroGamePage } from './games/caro/CaroGamePage'
@@ -11,10 +12,10 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <div className="flex min-h-dvh w-full flex-col bg-[#FAF7F2] text-stone-800">
+        <div className="flex min-h-screen w-full flex-col bg-[#FAF7F2] text-stone-800">
           <GlobalNavbar />
 
-          <div className="flex-1">
+          <main className="flex flex-1 flex-col">
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/games/rubik" element={<RubikGamePage />} />
@@ -24,7 +25,9 @@ export default function App() {
               <Route path="/profile/:userId" element={<ProfilePage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-          </div>
+          </main>
+
+          <Footer />
         </div>
       </BrowserRouter>
     </AuthProvider>
