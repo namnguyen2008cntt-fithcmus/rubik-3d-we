@@ -334,6 +334,32 @@ class RubikSoundManager {
     osc.stop(t0 + 0.12)
   }
 
+  /** Phát âm thanh khởi động trong trẻo, nhẹ nhàng khi nhấn "Bắt đầu" hoặc "Tiếp tục" ván đấu */
+  public playGameStart(): void {
+    const ctx = this.ensureContext()
+    if (!ctx) return
+
+    const t0 = ctx.currentTime
+    const notes = [392, 587.33] // G4 -> D5 ấm áp, sẵn sàng
+    notes.forEach((freq, idx) => {
+      const start = t0 + idx * 0.075
+      const osc = ctx.createOscillator()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, start)
+
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.linearRampToValueAtTime(0.12, start + 0.012)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22)
+
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+
+      osc.start(start)
+      osc.stop(start + 0.24)
+    })
+  }
+
   /** Phát giai điệu êm tai khi hoàn thành khối Rubik hoặc thắng 1 ván đấu */
   public playSolvedChime(): void {
     const ctx = this.ensureContext()

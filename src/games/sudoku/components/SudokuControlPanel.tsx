@@ -29,6 +29,7 @@ interface SudokuControlPanelProps {
   maxHints: number
   hintsUsed: number
   digitCounts: Record<number, number>
+  isStarted: boolean
   isPaused: boolean
   isSolved: boolean
   isGameOver: boolean
@@ -59,6 +60,7 @@ export function SudokuControlPanel({
   maxHints,
   hintsUsed,
   digitCounts,
+  isStarted,
   isPaused,
   isSolved,
   isGameOver,
@@ -78,7 +80,7 @@ export function SudokuControlPanel({
   onReplaySamePuzzle,
   onSignInGoogle,
 }: SudokuControlPanelProps) {
-  const controlsDisabled = isPaused || isSolved || isGameOver
+  const controlsDisabled = !isStarted || isPaused || isSolved || isGameOver
   const diffMeta = SUDOKU_DIFFICULTY_META[difficulty]
 
   return (

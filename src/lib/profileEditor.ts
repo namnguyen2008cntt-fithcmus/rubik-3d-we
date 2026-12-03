@@ -474,6 +474,7 @@ export async function prepareAvatarImageFile(file: File): Promise<PreparedAvatar
 
 /**
  * Tải ảnh 256×256 đã nén lên Supabase Storage bucket `avatars` tại `${user.id}/avatar-${Date.now()}.webp`
+ * kèm tham số `?t=${Date.now()}` để tránh trình duyệt lưu cache ảnh cũ.
  */
 export async function uploadAvatarBlobToStorage(
   userId: string,
@@ -484,7 +485,8 @@ export async function uploadAvatarBlobToStorage(
     throw new Error('Chưa kết nối cơ sở dữ liệu Supabase.')
   }
 
-  const filePath = `${userId}/avatar-${Date.now()}.webp`
+  const nowTs = Date.now()
+  const filePath = `${userId}/avatar-${nowTs}.webp`
   const { error: uploadErr } = await supabase.storage.from('avatars').upload(filePath, blob, {
     contentType: mimeType,
     cacheControl: '3600',
@@ -492,19 +494,39 @@ export async function uploadAvatarBlobToStorage(
   })
 
   if (uploadErr) {
-    throw new Error(`Không thể tải ảnh lên kho lưu trữ: ${uploadErr.message}`)
+    throw new Error(
+      `Không thể tải ảnh đại diện lên kho lưu trữ (bucket avatars): ${uploadErr.message}`,
+    )
   }
 
   const { data } = supabase.storage.from('avatars').getPublicUrl(filePath)
   if (!data?.publicUrl) {
-    throw new Error('Không lấy được đường dẫn ảnh đại diện sau khi tải lên.')
+    throw new Error('Không lấy được đường dẫn công khai (publicUrl) sau khi tải ảnh lên.')
   }
 
-  return data.publicUrl
+  const separator = data.publicUrl.includes('?') ? '&' : '?'
+  return `${data.publicUrl}${separator}t=${Date.now()}`
 }
 
 function parseRpcPayload(raw: unknown): Record<string, unknown> {
   const item = Array.isArray(raw) ? raw[0] : raw
+  if (typeof item === 'boolean') {
+    return { success: item }
+  }
+  if (typeof item === 'string') {
+    const trimmed = item.trim()
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed) as unknown
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed as Record<string, unknown>
+        }
+      } catch {
+        return { message: trimmed }
+      }
+    }
+    return trimmed ? { message: trimmed } : {}
+  }
   if (item && typeof item === 'object') {
     return item as Record<string, unknown>
   }
@@ -594,19 +616,22 @@ export async function updatePlayerProfileRpc(params: {
     })
   }
 
-  // Nếu người chơi chỉ đổi ảnh đại diện (không đổi tên), ưu tiên gửi `p_new_name: null` để tránh kích hoạt nhầm khóa 3 ngày;
-  // nếu hàm SQL yêu cầu truyền tên hiện tại khác null thì tự động fallback sang `cleanedCurrentName`.
-  let rpcRes = await invokeRpc(isNameChanged ? cleanedNewName : null)
+  // Luôn gọi trực tiếp `update_player_profile` với `p_new_name` đã chuẩn hóa và `p_avatar_url`.
+  // Trường hợp người chơi KHÔNG sửa tên (chỉ đổi ảnh đại diện khi đang trong thời gian chờ 3 ngày)
+  // mà hàm SQL kiểm tra `p_new_name IS NOT NULL` báo `name_cooldown`, tự động thử lại với `p_new_name: null`.
+  const primaryNameArg = isNameChanged ? cleanedNewName : cleanedCurrentName
+  let rpcRes = await invokeRpc(primaryNameArg)
+
   if (!isNameChanged) {
     const firstPayload = parseRpcPayload(rpcRes.data)
-    const firstFailed =
-      Boolean(rpcRes.error) ||
-      firstPayload.success === false ||
-      firstPayload.ok === false ||
-      Boolean(firstPayload.reason && firstPayload.reason !== 'ok')
-
-    if (firstFailed) {
-      rpcRes = await invokeRpc(cleanedCurrentName)
+    const firstReason = String(
+      firstPayload.reason ?? firstPayload.error_code ?? firstPayload.code ?? '',
+    )
+      .trim()
+      .toLowerCase()
+    const firstErrLower = (rpcRes.error?.message ?? '').toLowerCase()
+    if (firstReason === 'name_cooldown' || firstErrLower.includes('name_cooldown')) {
+      rpcRes = await invokeRpc(null)
     }
   }
 
@@ -616,6 +641,7 @@ export async function updatePlayerProfileRpc(params: {
   )
     .trim()
     .toLowerCase()
+  const rawStatus = String(payload.status ?? '').trim().toLowerCase()
   const errMsgLower = (rpcRes.error?.message ?? '').toLowerCase()
 
   if (rawReason === 'name_cooldown' || errMsgLower.includes('name_cooldown')) {
@@ -635,12 +661,21 @@ export async function updatePlayerProfileRpc(params: {
     }
   }
 
-  if (rpcRes.error || payload.success === false || payload.ok === false) {
+  const isExplicitFailure =
+    Boolean(rpcRes.error) ||
+    rpcRes.data === false ||
+    payload.success === false ||
+    payload.ok === false ||
+    rawStatus === 'error' ||
+    rawStatus === 'failed' ||
+    Boolean(typeof payload.error === 'string' && payload.error.trim())
+
+  if (isExplicitFailure) {
     const serverMsg =
       (typeof payload.message === 'string' && payload.message.trim()) ||
       (typeof payload.error === 'string' && payload.error.trim()) ||
       rpcRes.error?.message ||
-      'Không thể lưu thay đổi hồ sơ lúc này.'
+      'Không thể lưu thay đổi hồ sơ. Vui lòng kiểm tra kết nối mạng và thử lại.'
 
     return {
       ok: false,
@@ -651,22 +686,33 @@ export async function updatePlayerProfileRpc(params: {
     }
   }
 
-  // Tải lại dòng `profiles` mới nhất và đảm bảo các cột tên (`full_name` / `username` / `display_name`) đồng bộ nhất quán
-  const { data: freshRowRaw } = await supabase
+  // Tải lại dòng `profiles` mới nhất từ database để đảm bảo dữ liệu thật đã được lưu thành công
+  const { data: freshRowRaw, error: fetchErr } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', user.id)
     .maybeSingle()
 
-  if (freshRowRaw && typeof freshRowRaw === 'object') {
-    const freshRow = freshRowRaw as Record<string, unknown>
+  if (fetchErr) {
+    return {
+      ok: false,
+      reason: 'error',
+      errorMessage: `Không thể tải lại hồ sơ sau khi lưu: ${fetchErr.message}`,
+      unlockAtIso: null,
+      updatedProfile: null,
+    }
+  }
 
+  if (freshRowRaw && typeof freshRowRaw === 'object') {
+    let latestRow = freshRowRaw as Record<string, unknown>
+
+    // Nếu đổi tên mà chỉ 1 trong 2 cột `full_name` / `username` được RPC cập nhật, đồng bộ sang cột còn lại nếu được phép
     if (isNameChanged) {
       const syncPatch: Record<string, unknown> = {}
-      if ('full_name' in freshRow && freshRow.full_name !== cleanedNewName) {
+      if ('full_name' in latestRow && latestRow.full_name !== cleanedNewName) {
         syncPatch.full_name = cleanedNewName
       }
-      if ('display_name' in freshRow && freshRow.display_name !== cleanedNewName) {
+      if ('display_name' in latestRow && latestRow.display_name !== cleanedNewName) {
         syncPatch.display_name = cleanedNewName
       }
 
@@ -679,39 +725,18 @@ export async function updatePlayerProfileRpc(params: {
           .maybeSingle()
 
         if (syncedRow && typeof syncedRow === 'object') {
-          const normalizedSynced = normalizeProfileRow(
-            syncedRow as Record<string, unknown>,
-            user,
-          )
-          return {
-            ok: true,
-            reason: 'ok',
-            errorMessage: null,
-            unlockAtIso: null,
-            updatedProfile: {
-              ...normalizedSynced,
-              displayName: cleanedNewName,
-              avatarUrl: newAvatarUrl ?? normalizedSynced.avatarUrl,
-            },
-          }
+          latestRow = syncedRow as Record<string, unknown>
         }
       }
     }
 
-    const normalized = normalizeProfileRow(freshRow, user)
+    const normalized = normalizeProfileRow(latestRow, user)
     return {
       ok: true,
       reason: 'ok',
       errorMessage: null,
       unlockAtIso: null,
-      updatedProfile: {
-        ...normalized,
-        displayName: isNameChanged ? cleanedNewName : normalized.displayName,
-        avatarUrl: newAvatarUrl,
-        lastNameChangeAt:
-          normalized.lastNameChangeAt ??
-          (isNameChanged ? new Date().toISOString() : currentProfile.lastNameChangeAt),
-      },
+      updatedProfile: normalized,
     }
   }
 
@@ -721,10 +746,6 @@ export async function updatePlayerProfileRpc(params: {
     reason: 'ok',
     errorMessage: null,
     unlockAtIso: null,
-    updatedProfile: {
-      ...fallbackProfile,
-      displayName: isNameChanged ? cleanedNewName : fallbackProfile.displayName,
-      avatarUrl: newAvatarUrl,
-    },
+    updatedProfile: fallbackProfile,
   }
 }

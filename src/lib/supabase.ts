@@ -26,6 +26,8 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
 export interface PlayerProfile {
   id: string
   displayName: string
+  fullName: string | null
+  username: string | null
   avatarUrl: string | null
   lastNameChangeAt: string | null
   level: number
@@ -173,26 +175,13 @@ export function normalizeProfileRow(
     (row?.name_updated_at as string | undefined) ||
     null
 
-  const hasChangedName = Boolean(rawLastNameChange)
-  const metaFullName = ((meta.full_name as string | undefined) ?? '').trim()
-  const rowDisplayName = ((row?.display_name as string | undefined) ?? '').trim()
   const rowFullName = ((row?.full_name as string | undefined) ?? '').trim()
   const rowUsername = ((row?.username as string | undefined) ?? '').trim()
+  const rowDisplayName = ((row?.display_name as string | undefined) ?? '').trim()
 
-  // Nếu người chơi đã đổi tên in-game (`last_name_change_at != null`) mà DB chỉ cập nhật 1 trong 2 cột (`full_name` hoặc `username`),
-  // ưu tiên cột đã khác với tên Google gốc để đồng bộ nhất quán trên toàn hệ thống.
-  let prioritizedDbName = rowDisplayName || rowFullName || rowUsername
-  if (
-    hasChangedName &&
-    !rowDisplayName &&
-    rowFullName &&
-    rowUsername &&
-    rowFullName !== rowUsername &&
-    metaFullName &&
-    rowFullName === metaFullName
-  ) {
-    prioritizedDbName = rowUsername
-  }
+  // Chuẩn hóa hiển thị trên toàn hệ thống (Navbar, ProfilePage, Leaderboard, FriendsDrawer, FriendChatWidget)
+  // ưu tiên `profile.full_name || profile.username` từ bảng `profiles`.
+  const prioritizedDbName = rowFullName || rowUsername || rowDisplayName
 
   const rawName =
     prioritizedDbName ||
@@ -235,6 +224,8 @@ export function normalizeProfileRow(
   return {
     id,
     displayName: rawName,
+    fullName: rowFullName || null,
+    username: rowUsername || null,
     avatarUrl: rawAvatar,
     lastNameChangeAt: rawLastNameChange,
     level: prog.level,

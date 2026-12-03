@@ -37,7 +37,7 @@ interface EditProfileModalProps {
   user: User
   profile: PlayerProfile
   onClose: () => void
-  onSaved: (updatedProfile: PlayerProfile) => void
+  onSaved: (updatedProfile: PlayerProfile) => Promise<void> | void
 }
 
 export function EditProfileModal({
@@ -58,14 +58,20 @@ export function EditProfileModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const latestProfileRef = useRef<PlayerProfile>(profile)
+
+  useEffect(() => {
+    latestProfileRef.current = profile
+  }, [profile])
 
   // Đồng bộ lại dữ liệu mỗi khi mở hộp thoại chỉnh sửa
   useEffect(() => {
     if (!isOpen) return
 
     const syncId = window.setTimeout(() => {
-      setNameInput(profile.displayName)
-      setSelectedAvatarUrl(profile.avatarUrl)
+      const cur = latestProfileRef.current
+      setNameInput(cur.displayName)
+      setSelectedAvatarUrl(cur.avatarUrl)
       setPendingUpload(null)
       setOverrideLastChangeIso(null)
       setErrorMsg(null)
@@ -80,7 +86,7 @@ export function EditProfileModal({
       window.clearTimeout(syncId)
       window.clearInterval(intervalId)
     }
-  }, [isOpen, profile.avatarUrl, profile.displayName])
+  }, [isOpen])
 
   // Hỗ trợ bấm phím Escape để đóng nhanh hộp thoại
   useEffect(() => {
@@ -207,7 +213,7 @@ export function EditProfileModal({
       }
 
       soundManager.playSolvedChime()
-      onSaved(res.updatedProfile)
+      await onSaved(res.updatedProfile)
       onClose()
     } catch (err) {
       setErrorMsg(
@@ -486,7 +492,10 @@ export function EditProfileModal({
 
             {/* Thông báo lỗi nếu có */}
             {errorMsg && (
-              <div className="flex items-start gap-2 rounded-2xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-rose-800">
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-2xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-rose-800 shadow-2xs"
+              >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                 <span>{errorMsg}</span>
               </div>

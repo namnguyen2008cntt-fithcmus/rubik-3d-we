@@ -78,10 +78,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(null)
   }, [])
 
-  const refreshProfile = useCallback(async () => {
-    if (!user) return
+  const refreshProfile = useCallback(async (): Promise<PlayerProfile | null> => {
+    if (!user) return null
     const prof = await fetchPlayerProfile(user)
     setProfile(prof)
+    return prof
   }, [user])
 
   const setProfileImmediate = useCallback((nextProfile: PlayerProfile) => {

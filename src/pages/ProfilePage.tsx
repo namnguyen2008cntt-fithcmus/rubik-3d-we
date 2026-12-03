@@ -217,11 +217,22 @@ export function ProfilePage() {
   const initialLetter = (profile.displayName || 'U').trim().charAt(0).toUpperCase()
   const unlockedCount = achievements.filter((a) => a.unlocked).length
 
-  const handleProfileSaved = (updatedProfile: PlayerProfile) => {
+  const handleProfileSaved = async (updatedProfile: PlayerProfile) => {
     setProfileImmediate(updatedProfile)
     setBundle((prev) => (prev ? { ...prev, profile: updatedProfile } : prev))
-    void refreshProfile()
-    void refreshSocialData()
+
+    // Bắt buộc tải lại dữ liệu hồ sơ mới nhất từ bảng `profiles` để đồng bộ toàn bộ trang web không cần F5
+    const [refreshedAuthProfile, refreshedBundle] = await Promise.all([
+      refreshProfile(),
+      userId ? fetchFullUserProfileBundle(userId, user) : Promise.resolve(null),
+      refreshSocialData(),
+    ])
+
+    if (refreshedBundle) {
+      setBundle(refreshedBundle)
+    } else if (refreshedAuthProfile) {
+      setBundle((prev) => (prev ? { ...prev, profile: refreshedAuthProfile } : prev))
+    }
 
     setSaveSuccessNotice(
       'Đã lưu thay đổi hồ sơ! Tên hiển thị và ảnh đại diện mới đã được cập nhật tức thì.',

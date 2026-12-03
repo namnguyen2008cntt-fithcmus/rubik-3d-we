@@ -6,6 +6,7 @@ import type { SudokuDifficulty } from '../../../lib/sudoku'
 interface SudokuStatsBarProps {
   difficulty: SudokuDifficulty
   elapsedMs: number
+  isStarted: boolean
   isPaused: boolean
   isSolved: boolean
   isGameOver: boolean
@@ -15,12 +16,14 @@ interface SudokuStatsBarProps {
   maxMistakes: number
   hintsUsed: number
   maxHints: number
+  onStart: () => void
   onTogglePause: () => void
 }
 
 export function SudokuStatsBar({
   difficulty,
   elapsedMs,
+  isStarted,
   isPaused,
   isSolved,
   isGameOver,
@@ -30,10 +33,11 @@ export function SudokuStatsBar({
   maxMistakes,
   hintsUsed,
   maxHints,
+  onStart,
   onTogglePause,
 }: SudokuStatsBarProps) {
   const diffLabel = SUDOKU_DIFFICULTY_META[difficulty].label
-  const canPause = !isSolved && !isGameOver
+  const canPause = isStarted && !isSolved && !isGameOver
 
   return (
     <div className="flex flex-col gap-2.5 rounded-2xl border border-[#DFD6C7] bg-[#FFFDF9] p-3 shadow-xs sm:p-4">
@@ -43,40 +47,55 @@ export function SudokuStatsBar({
           <div className="flex items-center gap-2 rounded-xl border border-[#E6DFD3] bg-[#FAF6EE] px-3 py-1.5">
             <Timer
               className={`h-4 w-4 shrink-0 ${
-                isSolved ? 'text-teal-600' : isPaused ? 'text-stone-400' : 'text-amber-600'
+                isSolved
+                  ? 'text-teal-600'
+                  : !isStarted || isPaused
+                    ? 'text-stone-400'
+                    : 'text-amber-600'
               }`}
             />
             <span
               className={`font-mono text-xl font-black tracking-wider sm:text-2xl ${
-                isSolved ? 'text-teal-700' : 'text-stone-900'
+                isSolved ? 'text-teal-700' : !isStarted ? 'text-stone-500' : 'text-stone-900'
               }`}
             >
               {formatTimerMs(elapsedMs)}
             </span>
           </div>
 
-          <button
-            type="button"
-            disabled={!canPause}
-            onClick={onTogglePause}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-45 ${
-              isPaused
-                ? 'border-amber-500 bg-amber-600 text-white shadow-2xs hover:bg-amber-700'
-                : 'border-[#DFD6C7] bg-[#F5EFE6] text-stone-700 hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800'
-            }`}
-          >
-            {isPaused ? (
-              <>
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span>Tiếp tục</span>
-              </>
-            ) : (
-              <>
-                <Pause className="h-3.5 w-3.5" />
-                <span>Tạm dừng</span>
-              </>
-            )}
-          </button>
+          {!isStarted && !isSolved && !isGameOver ? (
+            <button
+              type="button"
+              onClick={onStart}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-500 bg-amber-600 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-amber-700 active:scale-95"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>Bắt đầu</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!canPause}
+              onClick={onTogglePause}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                isPaused
+                  ? 'border-amber-500 bg-amber-600 text-white shadow-2xs hover:bg-amber-700'
+                  : 'border-[#DFD6C7] bg-[#F5EFE6] text-stone-700 hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800'
+              }`}
+            >
+              {isPaused ? (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>Tiếp tục</span>
+                </>
+              ) : (
+                <>
+                  <Pause className="h-3.5 w-3.5" />
+                  <span>Tạm dừng</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Kỷ lục cá nhân (PB) & Kỷ lục Server (SR) */}

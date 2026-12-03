@@ -56,6 +56,7 @@ export function SudokuGamePage() {
   const [mistakes, setMistakes] = useState<number>(0)
   const [hintsUsed, setHintsUsed] = useState<number>(0)
 
+  const [isStarted, setIsStarted] = useState<boolean>(false)
   const [isPaused, setIsPaused] = useState<boolean>(false)
   const [isSolved, setIsSolved] = useState<boolean>(false)
   const [isGameOver, setIsGameOver] = useState<boolean>(false)
@@ -111,9 +112,9 @@ export function SudokuGamePage() {
     }
   }, [difficulty, user?.id])
 
-  // Chạy đồng hồ bấm giờ tự động khi ván đấu đang diễn ra (không tạm dừng, chưa thắng/thua)
+  // Chạy đồng hồ bấm giờ tự động khi ván đấu đã nhấn Bắt đầu (không tạm dừng, chưa thắng/thua)
   useEffect(() => {
-    if (isPaused || isSolved || isGameOver) {
+    if (!isStarted || isPaused || isSolved || isGameOver) {
       if (activeRunStartPerfRef.current !== null) {
         accumulatedMsRef.current += Math.max(
           0,
@@ -148,7 +149,7 @@ export function SudokuGamePage() {
       }
       cancelAnimationFrame(rafId)
     }
-  }, [isGameOver, isPaused, isSolved, puzzleData])
+  }, [isGameOver, isPaused, isSolved, isStarted, puzzleData])
 
   const readExactElapsedMs = useCallback((): number => {
     let total = accumulatedMsRef.current
@@ -158,9 +159,9 @@ export function SudokuGamePage() {
     return Math.max(100, Math.round(total))
   }, [])
 
-  const startFreshWithPuzzle = useCallback((nextPuzzle: SudokuPuzzleData) => {
+  const resetToStandbyWithPuzzle = useCallback((nextPuzzle: SudokuPuzzleData) => {
     accumulatedMsRef.current = 0
-    activeRunStartPerfRef.current = performance.now()
+    activeRunStartPerfRef.current = null
     setPuzzleData(nextPuzzle)
     setValues(cloneSudokuGrid(nextPuzzle.puzzle))
     setNotes(createEmptyNotesGrid())
@@ -168,6 +169,7 @@ export function SudokuGamePage() {
     setHistory([])
     setMistakes(0)
     setHintsUsed(0)
+    setIsStarted(false)
     setIsPaused(false)
     setIsSolved(false)
     setIsGameOver(false)
@@ -177,28 +179,44 @@ export function SudokuGamePage() {
     setIsSubmittingScore(false)
   }, [])
 
+  const handleStartGame = useCallback(() => {
+    if (isStarted || isSolved || isGameOver) return
+    accumulatedMsRef.current = 0
+    activeRunStartPerfRef.current = performance.now()
+    setElapsedMs(0)
+    setIsPaused(false)
+    setIsStarted(true)
+    soundManager.playGameStart()
+  }, [isGameOver, isSolved, isStarted])
+
+  const handleResumeGame = useCallback(() => {
+    if (!isStarted || isSolved || isGameOver) return
+    setIsPaused(false)
+    soundManager.playGameStart()
+  }, [isGameOver, isSolved, isStarted])
+
   const handleSelectDifficulty = useCallback(
     (nextDiff: SudokuDifficulty) => {
       setDifficulty(nextDiff)
       const generated = generateSudokuPuzzle(nextDiff)
-      startFreshWithPuzzle(generated)
+      resetToStandbyWithPuzzle(generated)
     },
-    [startFreshWithPuzzle],
+    [resetToStandbyWithPuzzle],
   )
 
   const handleNewPuzzle = useCallback(() => {
     const generated = generateSudokuPuzzle(difficulty)
-    startFreshWithPuzzle(generated)
-  }, [difficulty, startFreshWithPuzzle])
+    resetToStandbyWithPuzzle(generated)
+  }, [difficulty, resetToStandbyWithPuzzle])
 
   const handleReplaySamePuzzle = useCallback(() => {
-    startFreshWithPuzzle({
+    resetToStandbyWithPuzzle({
       puzzle: cloneSudokuGrid(puzzleData.puzzle),
       solution: cloneSudokuGrid(puzzleData.solution),
       difficulty: puzzleData.difficulty,
       givenCount: puzzleData.givenCount,
     })
-  }, [puzzleData, startFreshWithPuzzle])
+  }, [puzzleData, resetToStandbyWithPuzzle])
 
   const handleToggleSound = useCallback(() => {
     const next = soundManager.toggle()
@@ -206,16 +224,24 @@ export function SudokuGamePage() {
   }, [])
 
   const handleTogglePause = useCallback(() => {
-    if (isSolved || isGameOver) return
-    setIsPaused((p) => !p)
-  }, [isGameOver, isSolved])
+    if (!isStarted || isSolved || isGameOver) return
+    setIsPaused((prev) => {
+      const nextPaused = !prev
+      if (!nextPaused) {
+        soundManager.playGameStart()
+      } else {
+        soundManager.playTurnClick({ isFast: true })
+      }
+      return nextPaused
+    })
+  }, [isGameOver, isSolved, isStarted])
 
   const invalidCells = useMemo(
     () => findInvalidSudokuCells(values, puzzleData.solution),
     [puzzleData.solution, values],
   )
 
-  // Đếm số lượng từng chữ số 1..9 đã được điền đúng trên bảng
+  // Đếm số lượng từng chữ số 1..9 đã được điền đúng trên bảng (ẩn về 0 khi chưa nhấn Bắt đầu)
   const digitCounts = useMemo(() => {
     const counts: Record<number, number> = {
       1: 0,
@@ -228,6 +254,7 @@ export function SudokuGamePage() {
       8: 0,
       9: 0,
     }
+    if (!isStarted) return counts
     for (let r = 0; r < 9; r++) {
       for (let c = 0; c < 9; c++) {
         const v = values[r][c]
@@ -237,7 +264,7 @@ export function SudokuGamePage() {
       }
     }
     return counts
-  }, [puzzleData.solution, values])
+  }, [isStarted, puzzleData.solution, values])
 
   // Xử lý hoàn thành trọn vẹn 81 ô hợp lệ
   const triggerPuzzleVictory = useCallback(
@@ -329,7 +356,7 @@ export function SudokuGamePage() {
   // Nhập chữ số 1..9 (điền chính thức hoặc ghi chú nháp)
   const handleInputDigit = useCallback(
     (digit: number) => {
-      if (isPaused || isSolved || isGameOver || !selectedCell) return
+      if (!isStarted || isPaused || isSolved || isGameOver || !selectedCell) return
       const { row, col } = selectedCell
       const key = `${row}:${col}`
 
@@ -400,6 +427,7 @@ export function SudokuGamePage() {
       isNotesMode,
       isPaused,
       isSolved,
+      isStarted,
       mistakes,
       notes,
       pushHistorySnapshot,
@@ -412,7 +440,7 @@ export function SudokuGamePage() {
   )
 
   const handleErase = useCallback(() => {
-    if (isPaused || isSolved || isGameOver || !selectedCell) return
+    if (!isStarted || isPaused || isSolved || isGameOver || !selectedCell) return
     const { row, col } = selectedCell
     const key = `${row}:${col}`
     if (puzzleData.puzzle[row][col] !== 0 || hintedCells.has(key)) return
@@ -431,6 +459,7 @@ export function SudokuGamePage() {
     isGameOver,
     isPaused,
     isSolved,
+    isStarted,
     notes,
     pushHistorySnapshot,
     puzzleData.puzzle,
@@ -439,18 +468,18 @@ export function SudokuGamePage() {
   ])
 
   const handleUndo = useCallback(() => {
-    if (isPaused || isSolved || isGameOver || history.length === 0) return
+    if (!isStarted || isPaused || isSolved || isGameOver || history.length === 0) return
     const last = history[history.length - 1]
     setHistory((prev) => prev.slice(0, -1))
     setValues(last.values)
     setNotes(last.notes)
     setHintedCells(new Set(last.hintedKeys))
     soundManager.playTurnClick({ isFast: true })
-  }, [history, isGameOver, isPaused, isSolved])
+  }, [history, isGameOver, isPaused, isSolved, isStarted])
 
   // Gợi ý (tối đa 2 lần/ván): điền đúng ô đang chọn (hoặc tự tìm ô chưa đúng nếu ô đang chọn đã chuẩn)
   const handleHint = useCallback(() => {
-    if (isPaused || isSolved || isGameOver || hintsUsed >= MAX_HINTS) return
+    if (!isStarted || isPaused || isSolved || isGameOver || hintsUsed >= MAX_HINTS) return
 
     let target: SudokuCoord | null = null
     if (
@@ -500,6 +529,7 @@ export function SudokuGamePage() {
     isGameOver,
     isPaused,
     isSolved,
+    isStarted,
     notes,
     pushHistorySnapshot,
     puzzleData.puzzle,
@@ -520,6 +550,8 @@ export function SudokuGamePage() {
         return
       }
 
+      if (!isStarted || isPaused || isSolved || isGameOver) return
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         handleUndo()
@@ -527,7 +559,6 @@ export function SudokuGamePage() {
       }
 
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (isPaused || isSolved || isGameOver) return
 
       if (
         e.key === 'ArrowUp' ||
@@ -567,10 +598,11 @@ export function SudokuGamePage() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleErase, handleInputDigit, handleUndo, isGameOver, isPaused, isSolved])
+  }, [handleErase, handleInputDigit, handleUndo, isGameOver, isPaused, isSolved, isStarted])
 
   const canEraseCurrent = Boolean(
-    selectedCell &&
+    isStarted &&
+      selectedCell &&
       puzzleData.puzzle[selectedCell.row][selectedCell.col] === 0 &&
       !hintedCells.has(`${selectedCell.row}:${selectedCell.col}`) &&
       (values[selectedCell.row][selectedCell.col] !== 0 ||
@@ -636,6 +668,7 @@ export function SudokuGamePage() {
           <SudokuStatsBar
             difficulty={difficulty}
             elapsedMs={elapsedMs}
+            isStarted={isStarted}
             isPaused={isPaused}
             isSolved={isSolved}
             isGameOver={isGameOver}
@@ -645,22 +678,31 @@ export function SudokuGamePage() {
             maxMistakes={MAX_MISTAKES}
             hintsUsed={hintsUsed}
             maxHints={MAX_HINTS}
+            onStart={handleStartGame}
             onTogglePause={handleTogglePause}
           />
 
           <SudokuBoard9x9
+            difficulty={difficulty}
             puzzle={puzzleData.puzzle}
             values={values}
             notes={notes}
             hintedCells={hintedCells}
             invalidCells={invalidCells}
             selectedCell={selectedCell}
+            isStarted={isStarted}
             isPaused={isPaused}
             isGameOver={isGameOver}
             mistakes={mistakes}
             maxMistakes={MAX_MISTAKES}
-            onSelectCell={(r, c) => setSelectedCell({ row: r, col: c })}
-            onResume={() => setIsPaused(false)}
+            onSelectDifficulty={handleSelectDifficulty}
+            onSelectCell={(r, c) => {
+              if (isStarted && !isPaused && !isGameOver) {
+                setSelectedCell({ row: r, col: c })
+              }
+            }}
+            onStart={handleStartGame}
+            onResume={handleResumeGame}
             onReplaySamePuzzle={handleReplaySamePuzzle}
             onNewPuzzle={handleNewPuzzle}
           />
@@ -678,6 +720,7 @@ export function SudokuGamePage() {
             maxHints={MAX_HINTS}
             hintsUsed={hintsUsed}
             digitCounts={digitCounts}
+            isStarted={isStarted}
             isPaused={isPaused}
             isSolved={isSolved}
             isGameOver={isGameOver}

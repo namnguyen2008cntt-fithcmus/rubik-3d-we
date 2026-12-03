@@ -9,7 +9,7 @@ export interface AuthContextValue {
   isConfigured: boolean
   signInWithGoogle: () => Promise<void>
   signOut: () => Promise<void>
-  refreshProfile: () => Promise<void>
+  refreshProfile: () => Promise<PlayerProfile | null>
   setProfileImmediate: (profile: PlayerProfile) => void
 }
 
