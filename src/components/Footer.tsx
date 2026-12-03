@@ -2,7 +2,7 @@ import { Check, Copy, Gamepad2, Mail, User } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
-const CONTACT_EMAIL = 'namnguyen2008cnt@gmail.com'
+const CONTACT_EMAIL = 'namnguyen2008cntt@gmail.com'
 
 export function Footer() {
   const [copied, setCopied] = useState(false)
