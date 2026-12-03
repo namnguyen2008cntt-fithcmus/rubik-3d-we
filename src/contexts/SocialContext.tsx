@@ -26,7 +26,7 @@ import type {
   InviteGameType,
 } from '../lib/social'
 import { soundManager } from '../lib/sound'
-import { supabase } from '../lib/supabase'
+import { normalizeProfileRow, supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { SocialContext } from './useSocial'
 import type { SocialContextValue } from './useSocial'
@@ -184,6 +184,41 @@ export function SocialProvider({ children }: { children: ReactNode }) {
           const msg = normalizeDirectMessageRow(payload.new as Record<string, unknown>)
           if (!msg) return
           setAllDms((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]))
+        },
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profiles',
+        },
+        (payload) => {
+          if (!active || !payload.new) return
+          const updatedProf = normalizeProfileRow(
+            payload.new as Record<string, unknown>,
+            null,
+          )
+          if (!updatedProf.id) return
+
+          setFriendships((prev) =>
+            prev.some((f) => f.otherUserId === updatedProf.id)
+              ? prev.map((f) =>
+                  f.otherUserId === updatedProf.id
+                    ? { ...f, otherProfile: updatedProf }
+                    : f,
+                )
+              : prev,
+          )
+          setIncomingInvites((prev) =>
+            prev.some((inv) => inv.senderId === updatedProf.id)
+              ? prev.map((inv) =>
+                  inv.senderId === updatedProf.id
+                    ? { ...inv, senderProfile: updatedProf }
+                    : inv,
+                )
+              : prev,
+          )
         },
       )
       .subscribe()

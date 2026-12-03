@@ -3,6 +3,7 @@ import {
   Award,
   Box,
   Calendar,
+  Camera,
   CheckCircle2,
   Clock,
   Crown,
@@ -11,6 +12,7 @@ import {
   Hash,
   Loader2,
   Lock,
+  Pencil,
   Play,
   Rocket,
   Sparkles,
@@ -19,16 +21,22 @@ import {
   Trophy,
   UserX,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
+import { EditProfileModal } from '../components/EditProfileModal'
 import { FriendActionButton } from '../components/FriendActionButton'
 import { RubikRankPill, RubikRankProgressCard } from '../components/RubikRankBadge'
 import { useAuth } from '../contexts/useAuth'
+import { useSocial } from '../contexts/useSocial'
 import { formatTimerMs } from '../lib/cube'
 import type { CubeSize } from '../lib/cube'
 import { SUDOKU_DIFFICULTIES, SUDOKU_DIFFICULTY_META } from '../lib/sudoku'
 import { fetchFullUserProfileBundle, isSupabaseConfigured } from '../lib/supabase'
-import type { FullUserProfileBundle, PlayerAchievementItem } from '../lib/supabase'
+import type {
+  FullUserProfileBundle,
+  PlayerAchievementItem,
+  PlayerProfile,
+} from '../lib/supabase'
 
 const CUBE_SIZES: CubeSize[] = [2, 3, 4]
 
@@ -111,10 +119,22 @@ export function MyProfileRedirect() {
 
 export function ProfilePage() {
   const { userId } = useParams<{ userId: string }>()
-  const { user } = useAuth()
+  const { user, profile: authProfile, setProfileImmediate, refreshProfile } = useAuth()
+  const { refreshSocialData } = useSocial()
 
   const [bundle, setBundle] = useState<FullUserProfileBundle | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false)
+  const [saveSuccessNotice, setSaveSuccessNotice] = useState<string | null>(null)
+  const noticeTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -179,7 +199,7 @@ export function ProfilePage() {
   }
 
   const {
-    profile,
+    profile: rawBundleProfile,
     xpRank,
     totalServerPlayers,
     rubikRankings,
@@ -189,9 +209,30 @@ export function ProfilePage() {
     recentMatches,
     totalGamesPlayed,
   } = bundle
-  const isOwnProfile = Boolean(user && user.id === profile.id)
+  const isOwnProfile = Boolean(user && user.id === rawBundleProfile.id)
+  const profile =
+    isOwnProfile && authProfile && authProfile.id === rawBundleProfile.id
+      ? authProfile
+      : rawBundleProfile
   const initialLetter = (profile.displayName || 'U').trim().charAt(0).toUpperCase()
   const unlockedCount = achievements.filter((a) => a.unlocked).length
+
+  const handleProfileSaved = (updatedProfile: PlayerProfile) => {
+    setProfileImmediate(updatedProfile)
+    setBundle((prev) => (prev ? { ...prev, profile: updatedProfile } : prev))
+    void refreshProfile()
+    void refreshSocialData()
+
+    setSaveSuccessNotice(
+      'Đã lưu thay đổi hồ sơ! Tên hiển thị và ảnh đại diện mới đã được cập nhật tức thì.',
+    )
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current)
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setSaveSuccessNotice(null)
+    }, 4500)
+  }
 
   return (
     <div className="min-h-[calc(100dvh-64px)] w-full bg-[#FAF7F2] text-stone-800">
@@ -231,22 +272,43 @@ export function ProfilePage() {
           </div>
         </div>
 
+        {saveSuccessNotice && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-teal-300 bg-teal-50/90 px-4 py-3 text-xs font-bold text-teal-900 shadow-2xs sm:text-sm">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600" />
+            <span>{saveSuccessNotice}</span>
+          </div>
+        )}
+
         {/* 1. KHU VỰC THÔNG TIN CÁ NHÂN & CẤP ĐỘ */}
         <section className="relative overflow-hidden rounded-3xl border border-[#E6DFD3] bg-gradient-to-br from-[#FFFDF9] via-[#FAF4E8] to-[#F2ECE1] p-6 shadow-sm sm:p-8">
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
             <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-5">
-              {profile.avatarUrl ? (
-                <img
-                  src={profile.avatarUrl}
-                  alt={profile.displayName}
-                  referrerPolicy="no-referrer"
-                  className="h-20 w-20 shrink-0 rounded-3xl object-cover shadow-md ring-4 ring-white sm:h-24 sm:w-24"
-                />
-              ) : (
-                <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-gradient-to-br from-amber-500 to-teal-600 text-3xl font-black text-white shadow-md ring-4 ring-white sm:h-24 sm:w-24">
-                  {initialLetter}
-                </div>
-              )}
+              <div className="relative shrink-0">
+                {profile.avatarUrl ? (
+                  <img
+                    src={profile.avatarUrl}
+                    alt={profile.displayName}
+                    referrerPolicy="no-referrer"
+                    className="h-20 w-20 shrink-0 rounded-3xl object-cover shadow-md ring-4 ring-white sm:h-24 sm:w-24"
+                  />
+                ) : (
+                  <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-gradient-to-br from-amber-500 to-teal-600 text-3xl font-black text-white shadow-md ring-4 ring-white sm:h-24 sm:w-24">
+                    {initialLetter}
+                  </div>
+                )}
+
+                {isOwnProfile && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditModalOpen(true)}
+                    title="Đổi ảnh đại diện & chỉnh sửa hồ sơ"
+                    aria-label="Đổi ảnh đại diện"
+                    className="absolute -right-1.5 -bottom-1.5 flex h-8 w-8 items-center justify-center rounded-xl border border-[#E6DFD3] bg-[#FFFDF9] text-amber-700 shadow-md ring-2 ring-white transition hover:scale-105 hover:border-amber-400 hover:bg-amber-50 active:scale-95 sm:h-9 sm:w-9"
+                  >
+                    <Camera className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
 
               <div className="min-w-0 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -256,9 +318,19 @@ export function ProfilePage() {
                   <RubikRankPill wins={profile.rubikWins} gamePrefix="Rubik" showWins />
                   <RubikRankPill wins={profile.caroWins} gamePrefix="Caro" showWins />
                   {isOwnProfile ? (
-                    <span className="rounded-full border border-teal-300 bg-teal-50 px-2.5 py-0.5 text-[11px] font-extrabold text-teal-800">
-                      Hồ sơ của bạn
-                    </span>
+                    <>
+                      <span className="rounded-full border border-teal-300 bg-teal-50 px-2.5 py-0.5 text-[11px] font-extrabold text-teal-800">
+                        Hồ sơ của bạn
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditModalOpen(true)}
+                        className="inline-flex min-h-[30px] items-center gap-1.5 rounded-xl border border-amber-400/80 bg-[#FFFDF9] px-3 py-1 text-xs font-extrabold text-amber-800 shadow-2xs transition hover:border-amber-500 hover:bg-amber-50 active:scale-95"
+                      >
+                        <Pencil className="h-3.5 w-3.5 text-amber-600" />
+                        <span>Chỉnh sửa hồ sơ</span>
+                      </button>
+                    </>
                   ) : (
                     <FriendActionButton targetUserId={profile.id} />
                   )}
@@ -667,6 +739,16 @@ export function ProfilePage() {
           )}
         </section>
       </div>
+
+      {isOwnProfile && user && (
+        <EditProfileModal
+          isOpen={isEditModalOpen}
+          user={user}
+          profile={profile}
+          onClose={() => setIsEditModalOpen(false)}
+          onSaved={handleProfileSaved}
+        />
+      )}
     </div>
   )
 }

@@ -146,7 +146,7 @@ export function LeaderboardPage() {
     return () => {
       cancelled = true
     }
-  }, [activeTab, reloadNonce, rubikMode, sudokuDiff])
+  }, [activeTab, profile?.avatarUrl, profile?.displayName, reloadNonce, rubikMode, sudokuDiff])
 
   const handleRefresh = useCallback(() => {
     setReloadNonce((n) => n + 1)

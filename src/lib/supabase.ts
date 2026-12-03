@@ -27,6 +27,7 @@ export interface PlayerProfile {
   id: string
   displayName: string
   avatarUrl: string | null
+  lastNameChangeAt: string | null
   level: number
   xp: number
   rubikWins: number
@@ -167,10 +168,34 @@ export function normalizeProfileRow(
   const meta = (fallbackUser?.user_metadata ?? {}) as Record<string, unknown>
   const id = String(row?.id ?? fallbackUser?.id ?? '')
 
+  const rawLastNameChange =
+    (row?.last_name_change_at as string | undefined) ||
+    (row?.name_updated_at as string | undefined) ||
+    null
+
+  const hasChangedName = Boolean(rawLastNameChange)
+  const metaFullName = ((meta.full_name as string | undefined) ?? '').trim()
+  const rowDisplayName = ((row?.display_name as string | undefined) ?? '').trim()
+  const rowFullName = ((row?.full_name as string | undefined) ?? '').trim()
+  const rowUsername = ((row?.username as string | undefined) ?? '').trim()
+
+  // Nếu người chơi đã đổi tên in-game (`last_name_change_at != null`) mà DB chỉ cập nhật 1 trong 2 cột (`full_name` hoặc `username`),
+  // ưu tiên cột đã khác với tên Google gốc để đồng bộ nhất quán trên toàn hệ thống.
+  let prioritizedDbName = rowDisplayName || rowFullName || rowUsername
+  if (
+    hasChangedName &&
+    !rowDisplayName &&
+    rowFullName &&
+    rowUsername &&
+    rowFullName !== rowUsername &&
+    metaFullName &&
+    rowFullName === metaFullName
+  ) {
+    prioritizedDbName = rowUsername
+  }
+
   const rawName =
-    (row?.display_name as string | undefined) ||
-    (row?.full_name as string | undefined) ||
-    (row?.username as string | undefined) ||
+    prioritizedDbName ||
     (row?.name as string | undefined) ||
     (meta.full_name as string | undefined) ||
     (meta.name as string | undefined) ||
@@ -211,6 +236,7 @@ export function normalizeProfileRow(
     id,
     displayName: rawName,
     avatarUrl: rawAvatar,
+    lastNameChangeAt: rawLastNameChange,
     level: prog.level,
     xp,
     rubikWins,
