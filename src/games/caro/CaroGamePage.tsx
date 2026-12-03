@@ -1,6 +1,8 @@
 import type { User } from '@supabase/supabase-js'
 import { Bot, Grid3X3, Sparkles, Swords, Volume2, VolumeX } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { MatchChat } from '../../components/MatchChat'
 import { useAuth } from '../../contexts/useAuth'
 import {
   RPS_LABELS,
@@ -24,6 +26,7 @@ import {
   cancelWaitingCaroMatch,
   claimCaroTimeoutRpc,
   createPrivateCaroMatch,
+  fetchCaroMatchById,
   fetchCaroProfileByUserId,
   findOrCreateCaroQuickMatch,
   joinCaroMatchByRoomCode,
@@ -860,6 +863,70 @@ export function CaroGamePage() {
     [processIncomingOnlineMatch, user],
   )
 
+  // Tự động đưa Chủ phòng hoặc Bạn được mời vào thẳng phòng đấu Cờ Caro 1v1 từ lời mời Realtime
+  const [searchParams, setSearchParams] = useSearchParams()
+  const handledInviteParamRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!user) return
+    const hostMatchId = searchParams.get('hostMatchId')?.trim() ?? ''
+    const joinRoomCode = searchParams.get('joinRoom')?.trim() ?? ''
+    if (!hostMatchId && !joinRoomCode) return
+
+    const paramSig = hostMatchId ? `host:${hostMatchId}` : `join:${joinRoomCode}`
+    if (handledInviteParamRef.current === paramSig) return
+    handledInviteParamRef.current = paramSig
+
+    const timer = window.setTimeout(() => {
+      setSearchParams({}, { replace: true })
+      resetOnlineToLobby()
+      resetRpsVisualState()
+      setActivePenAnim(null)
+      setGameMode('online')
+      setOnlineError(null)
+      setIsOnlineBusy(true)
+
+      if (hostMatchId) {
+        void fetchCaroMatchById(hostMatchId)
+          .then((m) => {
+            if (!m) {
+              setOnlineError('Không tìm thấy phòng chờ Cờ Caro vừa tạo.')
+              return
+            }
+            processIncomingOnlineMatch(m)
+          })
+          .catch((err: unknown) => {
+            setOnlineError(err instanceof Error ? err.message : 'Không thể mở phòng chờ.')
+          })
+          .finally(() => {
+            setIsOnlineBusy(false)
+          })
+      } else if (joinRoomCode) {
+        void joinCaroMatchByRoomCode(user.id, joinRoomCode)
+          .then((m) => {
+            processIncomingOnlineMatch(m)
+          })
+          .catch((err: unknown) => {
+            setOnlineError(
+              err instanceof Error ? err.message : 'Không thể tham gia phòng Cờ Caro được mời.',
+            )
+          })
+          .finally(() => {
+            setIsOnlineBusy(false)
+          })
+      }
+    }, 0)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    processIncomingOnlineMatch,
+    resetOnlineToLobby,
+    resetRpsVisualState,
+    searchParams,
+    setSearchParams,
+    user,
+  ])
+
   const handlePickOnlineRps = useCallback(
     async (choice: RpsChoice) => {
       if (!onlineMatch || isOnlineBusy || rpsVisualPhase === 'pumping') return
@@ -1187,6 +1254,16 @@ export function CaroGamePage() {
             onCancelWaiting={resetOnlineToLobby}
             onBackToLobby={resetOnlineToLobby}
           />
+
+          {gameMode === 'online' && onlineMatch && user && onlineStage !== 'lobby' && (
+            <MatchChat
+              key={onlineMatch.id}
+              matchId={onlineMatch.id}
+              gameType="caro"
+              myUserId={user.id}
+              opponentName={oppDisplayName}
+            />
+          )}
         </aside>
       </div>
     </div>

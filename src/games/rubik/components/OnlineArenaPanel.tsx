@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useState } from 'react'
+import { FriendActionButton } from '../../../components/FriendActionButton'
 import { RubikRankPill, RubikRankProgressCard } from '../../../components/RubikRankBadge'
 import { formatTimerMs } from '../../../lib/cube'
 import type { CubeSize } from '../../../lib/cube'
@@ -512,6 +513,7 @@ export function OnlineArenaPanel({
   if (stage === 'finished' && match) {
     const myId = myProfile?.id ?? ''
     const amIPlayer1 = match.player1Id === myId
+    const oppId = amIPlayer1 ? match.player2Id : match.player1Id
     const myTime = amIPlayer1 ? match.player1TimeMs : match.player2TimeMs
     const oppTime = amIPlayer1 ? match.player2TimeMs : match.player1TimeMs
     const myMoves = amIPlayer1 ? match.player1Moves : match.player2Moves
@@ -621,6 +623,11 @@ export function OnlineArenaPanel({
                 <Footprints className="h-3 w-3" />
                 <span>{oppMoves !== null ? `${oppMoves} bước` : '—'}</span>
               </div>
+              {oppId && (
+                <div className="mt-2 border-t border-[#E6DFD3] pt-2">
+                  <FriendActionButton targetUserId={oppId} compact />
+                </div>
+              )}
             </div>
           </div>
         </div>

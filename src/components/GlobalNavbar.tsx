@@ -1,7 +1,8 @@
-import { Gamepad2, LayoutGrid, LogOut, Music, Sparkles, Trophy } from 'lucide-react'
+import { Gamepad2, LayoutGrid, LogOut, Music, Sparkles, Trophy, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/useAuth'
+import { useSocial } from '../contexts/useSocial'
 import { bgmManager } from '../lib/bgm'
 
 function GoogleIcon() {
@@ -30,6 +31,7 @@ function GoogleIcon() {
 export function GlobalNavbar() {
   const location = useLocation()
   const { user, profile, isLoading, isConfigured, signInWithGoogle, signOut } = useAuth()
+  const { openFriendsDrawer, pendingIncomingCount } = useSocial()
   const [isBgmPlaying, setIsBgmPlaying] = useState<boolean>(() => bgmManager.isPlaying())
 
   useEffect(() => {
@@ -127,6 +129,22 @@ export function GlobalNavbar() {
             <div className="h-9 w-24 animate-pulse rounded-xl border border-[#E6DFD3] bg-[#F5EFE6] sm:w-36" />
           ) : user && profile ? (
             <div className="flex items-center gap-1.5 sm:gap-2">
+              {/* Nút Bạn bè + Huy hiệu đếm lời mời kết bạn đang chờ */}
+              <button
+                type="button"
+                onClick={openFriendsDrawer}
+                title="Quản lý Bạn bè, Lời mời kết bạn & Mời đấu 1v1"
+                className="relative flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#F5EFE6] px-2.5 py-1.5 text-xs font-bold text-stone-700 transition hover:border-amber-400 hover:bg-white hover:text-amber-700 active:scale-95"
+              >
+                <Users className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span className="hidden md:inline">Bạn bè</span>
+                {pendingIncomingCount > 0 && (
+                  <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white shadow-2xs ring-2 ring-[#FFFDF9]">
+                    {pendingIncomingCount > 99 ? '99+' : pendingIncomingCount}
+                  </span>
+                )}
+              </button>
+
               {/* Huy hiệu Level & Thanh tiến độ XP (bấm mở hồ sơ cá nhân) */}
               <Link
                 to={`/profile/${user.id}`}

@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useState } from 'react'
+import { FriendActionButton } from '../../../components/FriendActionButton'
 import { RubikRankProgressCard } from '../../../components/RubikRankBadge'
 import type { CaroAiDifficulty } from '../../../lib/caro'
 import type { CaroOnlineMatch } from '../../../lib/caroMatchmaking'
@@ -479,6 +480,7 @@ export function CaroSidePanel({
   if ((onlineStage === 'rps' || onlineStage === 'playing' || onlineStage === 'finished') && onlineMatch) {
     const myId = myProfile?.id ?? ''
     const amP1 = onlineMatch.player1Id === myId
+    const oppId = amP1 ? onlineMatch.player2Id : onlineMatch.player1Id
     const myScore = amP1 ? onlineMatch.player1Score : onlineMatch.player2Score
     const oppScore = amP1 ? onlineMatch.player2Score : onlineMatch.player1Score
     const didIWin = Boolean(myId && onlineMatch.winnerId === myId)
@@ -525,6 +527,15 @@ export function CaroSidePanel({
                   ? `Chúc mừng bạn vượt qua ${oppName} và nhận +1 trận thắng tích lũy Rank Caro!`
                   : `${oppName} đã chạm mốc 2 ván thắng trước. Thử sức lại ngay nhé!`}
             </p>
+
+            {oppId && (
+              <div className="mt-1.5 flex items-center justify-center gap-2 rounded-xl border border-[#E6DFD3] bg-white/80 px-3 py-2">
+                <span className="max-w-[130px] truncate text-xs font-bold text-stone-700">
+                  {oppName}
+                </span>
+                <FriendActionButton targetUserId={oppId} compact />
+              </div>
+            )}
           </div>
 
           <RubikRankProgressCard

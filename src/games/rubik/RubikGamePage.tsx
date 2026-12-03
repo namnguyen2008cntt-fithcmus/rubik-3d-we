@@ -1,6 +1,8 @@
 import type { User } from '@supabase/supabase-js'
 import { Box, GraduationCap, Swords, Timer } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { MatchChat } from '../../components/MatchChat'
 import { useAuth } from '../../contexts/useAuth'
 import { fireCelebrationConfetti } from '../../lib/confetti'
 import {
@@ -34,6 +36,7 @@ import {
   claimMatchTimeoutRpc,
   createPrivateMatch,
   cubeTypeToCubeSize,
+  fetchMatchById,
   fetchProfileByUserId,
   findOrCreateQuickMatch,
   joinMatchByRoomCode,
@@ -841,6 +844,94 @@ export function RubikGamePage() {
     engine.reset()
   }, [engine, resetOnlineArenaToLobby])
 
+  // Tự động đưa Chủ phòng hoặc Bạn được mời vào thẳng phòng đấu Rubik 1v1 từ lời mời Realtime
+  const [searchParams, setSearchParams] = useSearchParams()
+  const handledInviteParamRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!user) return
+    const hostMatchId = searchParams.get('hostMatchId')?.trim() ?? ''
+    const joinRoomCode = searchParams.get('joinRoom')?.trim() ?? ''
+    if (!hostMatchId && !joinRoomCode) return
+
+    const paramSig = hostMatchId ? `host:${hostMatchId}` : `join:${joinRoomCode}`
+    if (handledInviteParamRef.current === paramSig) return
+    handledInviteParamRef.current = paramSig
+
+    const timer = window.setTimeout(() => {
+      setSearchParams({}, { replace: true })
+      setIsPaintMode(false)
+      setCenterWarning(null)
+      clearActiveSolution()
+      resetFreeplayTimer()
+      resetOnlineArenaToLobby()
+      setAppMode('online')
+      setOnlineError(null)
+      setIsOnlineActionBusy(true)
+
+      if (hostMatchId) {
+        void fetchMatchById(hostMatchId)
+          .then((m) => {
+            if (!m) {
+              setOnlineError('Không tìm thấy phòng chờ vừa tạo.')
+              return
+            }
+            const mSize = cubeTypeToCubeSize(m.cubeType)
+            setCubeSize(mSize)
+            engine.setSize(mSize)
+            if (m.status === 'waiting') {
+              setOnlineMatch(m)
+              onlineMatchRef.current = m
+              onlineStageRef.current = 'waiting'
+              setOnlineStage('waiting')
+            } else {
+              processIncomingMatch(m)
+            }
+          })
+          .catch((err: unknown) => {
+            setOnlineError(err instanceof Error ? err.message : 'Không thể mở phòng chờ.')
+          })
+          .finally(() => {
+            setIsOnlineActionBusy(false)
+          })
+      } else if (joinRoomCode) {
+        void joinMatchByRoomCode(user.id, joinRoomCode)
+          .then((m) => {
+            const mSize = cubeTypeToCubeSize(m.cubeType)
+            setCubeSize(mSize)
+            engine.setSize(mSize)
+            if (m.status === 'waiting') {
+              setOnlineMatch(m)
+              onlineMatchRef.current = m
+              onlineStageRef.current = 'waiting'
+              setOnlineStage('waiting')
+            } else {
+              processIncomingMatch(m)
+            }
+          })
+          .catch((err: unknown) => {
+            setOnlineError(
+              err instanceof Error ? err.message : 'Không thể tham gia phòng được mời.',
+            )
+          })
+          .finally(() => {
+            setIsOnlineActionBusy(false)
+          })
+      }
+    }, 0)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    clearActiveSolution,
+    engine,
+    processIncomingMatch,
+    resetFreeplayTimer,
+    resetOnlineArenaToLobby,
+    searchParams,
+    setSearchParams,
+    user,
+  ])
+
   // Bắt đầu ngay đồng hồ Freeplay chuẩn WCA ngay tại khoảnh khắc cú vuốt đầu tiên trên khối 3D khởi phát
   const handleSwipeTurnWillStart = useCallback(() => {
     if (appModeRef.current === 'freeplay' && freeplayPhaseRef.current === 'ready') {
@@ -1374,6 +1465,16 @@ export function RubikGamePage() {
                 onCancelWaiting={handleCancelWaiting}
                 onBackToLobby={handleBackToOnlineLobby}
               />
+
+              {onlineMatch && user && onlineStage !== 'lobby' && (
+                <MatchChat
+                  key={onlineMatch.id}
+                  matchId={onlineMatch.id}
+                  gameType="rubik"
+                  myUserId={user.id}
+                  opponentName={opponentProfile?.displayName ?? 'Đối thủ'}
+                />
+              )}
 
               <MoveControls
                 cubeSize={cubeSize}

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
+import { FriendActionButton } from '../components/FriendActionButton'
 import { RubikRankPill, RubikRankProgressCard } from '../components/RubikRankBadge'
 import { useAuth } from '../contexts/useAuth'
 import { formatTimerMs } from '../lib/cube'
@@ -254,10 +255,12 @@ export function ProfilePage() {
                   </h1>
                   <RubikRankPill wins={profile.rubikWins} gamePrefix="Rubik" showWins />
                   <RubikRankPill wins={profile.caroWins} gamePrefix="Caro" showWins />
-                  {isOwnProfile && (
+                  {isOwnProfile ? (
                     <span className="rounded-full border border-teal-300 bg-teal-50 px-2.5 py-0.5 text-[11px] font-extrabold text-teal-800">
                       Hồ sơ của bạn
                     </span>
+                  ) : (
+                    <FriendActionButton targetUserId={profile.id} />
                   )}
                 </div>
 

@@ -285,6 +285,55 @@ class RubikSoundManager {
     })
   }
 
+  /** Phát tiếng thông báo chuông đôi dịu nhẹ khi có lời mời thách đấu game mới */
+  public playInviteNotification(): void {
+    const ctx = this.ensureContext()
+    if (!ctx) return
+
+    const t0 = ctx.currentTime
+    const notes = [587.33, 880] // D5 -> A5 trong trẻo
+    notes.forEach((freq, idx) => {
+      const start = t0 + idx * 0.11
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, start)
+
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.linearRampToValueAtTime(0.12, start + 0.012)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3)
+
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+
+      osc.start(start)
+      osc.stop(start + 0.32)
+    })
+  }
+
+  /** Phát tiếng "pop" êm nhẹ khi nhận tin nhắn Chat mới */
+  public playChatPing(): void {
+    const ctx = this.ensureContext()
+    if (!ctx) return
+
+    const t0 = ctx.currentTime
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(480, t0)
+    osc.frequency.exponentialRampToValueAtTime(760, t0 + 0.065)
+
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(0.0001, t0)
+    gain.gain.linearRampToValueAtTime(0.095, t0 + 0.008)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11)
+
+    osc.connect(gain)
+    osc.connect(ctx.destination)
+
+    osc.start(t0)
+    osc.stop(t0 + 0.12)
+  }
+
   /** Phát giai điệu êm tai khi hoàn thành khối Rubik hoặc thắng 1 ván đấu */
   public playSolvedChime(): void {
     const ctx = this.ensureContext()
