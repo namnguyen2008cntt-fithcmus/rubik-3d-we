@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import type { CubeSize } from './cube'
+import { SUDOKU_DIFFICULTIES, SUDOKU_DIFFICULTY_META } from './sudoku'
+import type { SudokuDifficulty } from './sudoku'
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? ''
 const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? ''
@@ -29,6 +31,7 @@ export interface PlayerProfile {
   xp: number
   rubikWins: number
   caroWins: number
+  sudokuSolved: number
   currentLevelProgressPct: number
   xpIntoLevel: number
   xpNeededForNextLevel: number
@@ -66,6 +69,7 @@ export interface XpLeaderboardEntry {
   xp: number
   rubikWins: number
   caroWins: number
+  sudokuSolved: number
 }
 
 export interface RubikRankLeaderboardEntry {
@@ -84,6 +88,18 @@ export interface CaroRankLeaderboardEntry {
   level: number
   xp: number
   caroWins: number
+}
+
+export interface SudokuLeaderboardEntry {
+  id: string
+  userId: string
+  displayName: string
+  avatarUrl: string | null
+  level: number
+  sudokuSolved: number
+  timeMs: number
+  difficulty: SudokuDifficulty
+  createdAt: string
 }
 
 export const RUBIK_BASE_XP: Record<CubeSize, number> = {
@@ -186,6 +202,11 @@ export function normalizeProfileRow(
   const rawCaroWins = Number(row?.caro_wins ?? 0)
   const caroWins = Number.isFinite(rawCaroWins) ? Math.max(0, Math.floor(rawCaroWins)) : 0
 
+  const rawSudokuSolved = Number(row?.sudoku_solved ?? 0)
+  const sudokuSolved = Number.isFinite(rawSudokuSolved)
+    ? Math.max(0, Math.floor(rawSudokuSolved))
+    : 0
+
   return {
     id,
     displayName: rawName,
@@ -194,6 +215,7 @@ export function normalizeProfileRow(
     xp,
     rubikWins,
     caroWins,
+    sudokuSolved,
     currentLevelProgressPct: prog.progressPct,
     xpIntoLevel: prog.xpIntoLevel,
     xpNeededForNextLevel: prog.xpNeededForNextLevel,
@@ -410,7 +432,216 @@ export async function fetchTopXpLeaderboard(): Promise<XpLeaderboardEntry[]> {
     xp: p.xp,
     rubikWins: p.rubikWins,
     caroWins: p.caroWins,
+    sudokuSolved: p.sudokuSolved,
   }))
+}
+
+/**
+ * Truy vấn Kỷ lục Server (SR, `hints_used = 0`) và Kỷ lục Cá nhân (PB) hiện tại của một độ khó Sudoku
+ */
+export async function fetchSudokuModeRecords(
+  difficulty: SudokuDifficulty,
+  userId?: string | null,
+): Promise<{
+  srTimeMs: number | null
+  userPbTimeMs: number | null
+}> {
+  if (!supabase) {
+    return { srTimeMs: null, userPbTimeMs: null }
+  }
+
+  try {
+    const srQuery = supabase
+      .from('sudoku_solves')
+      .select('time_ms')
+      .eq('difficulty', difficulty)
+      .eq('hints_used', 0)
+      .order('time_ms', { ascending: true })
+      .limit(1)
+
+    const pbQuery = userId
+      ? supabase
+          .from('sudoku_solves')
+          .select('time_ms, hints_used')
+          .eq('difficulty', difficulty)
+          .eq('user_id', userId)
+          .order('time_ms', { ascending: true })
+          .limit(20)
+      : null
+
+    const [srRes, pbRes] = await Promise.all([srQuery, pbQuery])
+
+    const srRow = srRes.data?.[0] as Record<string, unknown> | undefined
+    const rawSr = srRow ? Number(srRow.time_ms) : NaN
+    const srTimeMs = Number.isFinite(rawSr) && rawSr > 0 ? Math.round(rawSr) : null
+
+    let userPbTimeMs: number | null = null
+    if (pbRes?.data && pbRes.data.length > 0) {
+      const rows = pbRes.data as Array<Record<string, unknown>>
+      const noHintRow = rows.find((r) => Number(r.hints_used ?? 0) === 0) ?? rows[0]
+      const rawPb = Number(noHintRow.time_ms)
+      if (Number.isFinite(rawPb) && rawPb > 0) {
+        userPbTimeMs = Math.round(rawPb)
+      }
+    }
+
+    return { srTimeMs, userPbTimeMs }
+  } catch {
+    return { srTimeMs: null, userPbTimeMs: null }
+  }
+}
+
+/**
+ * Lưu thành tích giải Sudoku lên Supabase qua hàm RPC `submit_sudoku_solve(p_difficulty, p_time_ms, p_hints_used)`
+ */
+export async function submitSudokuSolveScore(params: {
+  user: User
+  prevProfile: PlayerProfile | null
+  difficulty: SudokuDifficulty
+  timeMs: number
+  hintsUsed: number
+  prevPbMs: number | null
+  prevSrMs: number | null
+}): Promise<{ reward: SubmitScoreReward; updatedProfile: PlayerProfile } | null> {
+  if (!supabase) return null
+
+  const { user, prevProfile, difficulty, timeMs, hintsUsed, prevPbMs, prevSrMs } = params
+  const roundedMs = Math.max(100, Math.round(timeMs))
+  const baseXp = SUDOKU_DIFFICULTY_META[difficulty].baseXp
+
+  const { data, error } = await supabase.rpc('submit_sudoku_solve', {
+    p_difficulty: difficulty,
+    p_time_ms: roundedMs,
+    p_hints_used: hintsUsed,
+  })
+
+  if (error) {
+    console.warn('[Supabase submit_sudoku_solve error]:', error.message)
+    return null
+  }
+
+  const updatedProfile = await fetchPlayerProfile(user)
+
+  const payloadRaw = Array.isArray(data) ? data[0] : data
+  const payload =
+    payloadRaw && typeof payloadRaw === 'object'
+      ? (payloadRaw as Record<string, unknown>)
+      : {}
+
+  const prevXp = prevProfile?.xp ?? 0
+  const prevLevel = prevProfile?.level ?? 1
+  const xpDiff = Math.max(0, updatedProfile.xp - prevXp)
+
+  const rpcXp = Number(
+    payload.xp_earned ??
+      payload.xp_gained ??
+      payload.awarded_xp ??
+      payload.total_xp_earned ??
+      (xpDiff > 0 ? xpDiff : baseXp),
+  )
+  const xpEarned = Number.isFinite(rpcXp) && rpcXp > 0 ? rpcXp : baseXp
+
+  const explicitSr = Boolean(
+    payload.is_sr ??
+      payload.is_new_sr ??
+      payload.new_sr ??
+      payload.is_server_record ??
+      payload.broke_sr,
+  )
+  const explicitPb = Boolean(
+    payload.is_pb ?? payload.is_new_pb ?? payload.new_pb ?? payload.broke_pb,
+  )
+
+  const beatLocalKnownSr = hintsUsed === 0 && (prevSrMs === null || roundedMs < prevSrMs)
+  const beatLocalKnownPb = prevPbMs === null || roundedMs < prevPbMs
+
+  // Dùng gợi ý (`hintsUsed > 0`) tuyệt đối không tính Kỷ lục Server (SR)
+  const isNewSr =
+    hintsUsed === 0 && (explicitSr || xpEarned >= baseXp + 250 || beatLocalKnownSr)
+  const isNewPb =
+    explicitPb ||
+    (!isNewSr && xpEarned >= baseXp + 50) ||
+    xpEarned >= baseXp + 300 ||
+    (hintsUsed === 0 && beatLocalKnownPb)
+
+  return {
+    updatedProfile,
+    reward: {
+      xpEarned,
+      baseXp,
+      isNewPb,
+      isNewSr,
+      newLevel: updatedProfile.level,
+      newTotalXp: updatedProfile.xp,
+      leveledUp: updatedProfile.level > prevLevel,
+    },
+  }
+}
+
+/**
+ * Lấy Top 20 người chơi giải Sudoku nhanh nhất theo từng độ khó (`easy` | `medium` | `hard`),
+ * CHỈ tính các lượt không dùng gợi ý (`hints_used = 0`).
+ */
+export async function fetchSudokuLeaderboard(
+  difficulty: SudokuDifficulty,
+): Promise<SudokuLeaderboardEntry[]> {
+  if (!supabase) return []
+
+  const { data: rows, error } = await supabase
+    .from('sudoku_solves')
+    .select('*')
+    .eq('difficulty', difficulty)
+    .eq('hints_used', 0)
+    .order('time_ms', { ascending: true })
+    .limit(100)
+
+  if (error || !rows || rows.length === 0) {
+    return []
+  }
+
+  const bestByUser = new Map<string, Record<string, unknown>>()
+  for (const raw of rows as Array<Record<string, unknown>>) {
+    const uid = String(raw.user_id ?? '')
+    if (!uid) continue
+    if (!bestByUser.has(uid)) {
+      bestByUser.set(uid, raw)
+      if (bestByUser.size >= 20) break
+    }
+  }
+
+  const topRows = Array.from(bestByUser.values())
+  const userIds = topRows.map((r) => String(r.user_id))
+
+  const profileMap = new Map<string, PlayerProfile>()
+  if (userIds.length > 0) {
+    const { data: profRows } = await supabase
+      .from('profiles')
+      .select('*')
+      .in('id', userIds)
+
+    if (profRows) {
+      for (const p of profRows as Array<Record<string, unknown>>) {
+        const norm = normalizeProfileRow(p, null)
+        profileMap.set(norm.id, norm)
+      }
+    }
+  }
+
+  return topRows.map((row, idx) => {
+    const uid = String(row.user_id ?? '')
+    const prof = profileMap.get(uid)
+    return {
+      id: String(row.id ?? `${uid}-${difficulty}-${idx}`),
+      userId: uid,
+      displayName: prof?.displayName ?? 'Người chơi ẩn danh',
+      avatarUrl: prof?.avatarUrl ?? null,
+      level: prof?.level ?? 1,
+      sudokuSolved: prof?.sudokuSolved ?? 1,
+      timeMs: Math.round(Number(row.time_ms ?? 0)),
+      difficulty,
+      createdAt: String(row.created_at ?? ''),
+    }
+  })
 }
 
 /**
@@ -522,6 +753,14 @@ export interface ModeServerRanking {
   isServerRecordHolder: boolean
 }
 
+export interface SudokuModeServerRanking {
+  difficulty: SudokuDifficulty
+  rank: number | null
+  totalPlayers: number
+  pbTimeMs: number | null
+  isServerRecordHolder: boolean
+}
+
 export interface PlayerRecentMatch {
   id: string
   gameId: string
@@ -547,6 +786,8 @@ export interface FullUserProfileBundle {
   xpRank: number | null
   totalServerPlayers: number
   rubikRankings: Record<CubeSize, ModeServerRanking>
+  sudokuRankings: Record<SudokuDifficulty, SudokuModeServerRanking>
+  sudokuSolvedCount: number
   achievements: PlayerAchievementItem[]
   recentMatches: PlayerRecentMatch[]
   totalGamesPlayed: number
@@ -585,6 +826,12 @@ export async function fetchFullUserProfileBundle(
           3: { cubeSize: 3, rank: null, totalPlayers: 0, pbTimeMs: null, isServerRecordHolder: false },
           4: { cubeSize: 4, rank: null, totalPlayers: 0, pbTimeMs: null, isServerRecordHolder: false },
         },
+        sudokuRankings: {
+          easy: { difficulty: 'easy', rank: null, totalPlayers: 0, pbTimeMs: null, isServerRecordHolder: false },
+          medium: { difficulty: 'medium', rank: null, totalPlayers: 0, pbTimeMs: null, isServerRecordHolder: false },
+          hard: { difficulty: 'hard', rank: null, totalPlayers: 0, pbTimeMs: null, isServerRecordHolder: false },
+        },
+        sudokuSolvedCount: 0,
         achievements: buildAchievements({
           totalGames: 0,
           solved2: false,
@@ -601,8 +848,15 @@ export async function fetchFullUserProfileBundle(
     return null
   }
 
-  // Chạy song song 4 truy vấn gọn nhẹ từ profiles, game_scores và xp_logs
-  const [allProfilesRes, allRubikScoresRes, userScoresRes, userXpLogsRes] = await Promise.all([
+  // Chạy song song truy vấn từ profiles, game_scores, sudoku_solves và xp_logs
+  const [
+    allProfilesRes,
+    allRubikScoresRes,
+    userScoresRes,
+    userXpLogsRes,
+    allSudokuSolvesRes,
+    userSudokuSolvesRes,
+  ] = await Promise.all([
     supabase.from('profiles').select('*').limit(1000),
     supabase
       .from('game_scores')
@@ -617,6 +871,17 @@ export async function fetchFullUserProfileBundle(
       .order('created_at', { ascending: false })
       .limit(200),
     supabase.from('xp_logs').select('*').eq('user_id', targetUserId).limit(200),
+    supabase
+      .from('sudoku_solves')
+      .select('*')
+      .eq('hints_used', 0)
+      .order('time_ms', { ascending: true })
+      .limit(2000),
+    supabase
+      .from('sudoku_solves')
+      .select('*')
+      .eq('user_id', targetUserId)
+      .limit(200),
   ])
 
   const allProfileRows = (allProfilesRes.data ?? []) as Array<Record<string, unknown>>
@@ -691,9 +956,75 @@ export async function fetchFullUserProfileBundle(
     4: computeModeRanking(4),
   }
 
+  // Tính thứ hạng & Kỷ lục cá nhân (PB) cho từng độ khó Sudoku (Dễ, Trung bình, Khó)
+  const sudokuBestNoHintByDiff: Record<SudokuDifficulty, Map<string, number>> = {
+    easy: new Map(),
+    medium: new Map(),
+    hard: new Map(),
+  }
+
+  const parseSudokuDiff = (raw: unknown): SudokuDifficulty | null => {
+    const s = String(raw ?? '').trim().toLowerCase()
+    if (s === 'easy' || s === 'medium' || s === 'hard') return s
+    return null
+  }
+
+  const allSudokuRows = (allSudokuSolvesRes.data ?? []) as Array<Record<string, unknown>>
+  for (const row of allSudokuRows) {
+    const uid = String(row.user_id ?? '')
+    const diff = parseSudokuDiff(row.difficulty)
+    const val = Number(row.time_ms ?? NaN)
+    if (!uid || !diff || !Number.isFinite(val) || val <= 0) continue
+
+    const map = sudokuBestNoHintByDiff[diff]
+    const prev = map.get(uid)
+    if (prev === undefined || val < prev) {
+      map.set(uid, Math.round(val))
+    }
+  }
+
+  const rawUserSudoku = (userSudokuSolvesRes.data ?? []) as Array<Record<string, unknown>>
+  const userAnySudokuPb: Record<SudokuDifficulty, number | null> = {
+    easy: null,
+    medium: null,
+    hard: null,
+  }
+  for (const row of rawUserSudoku) {
+    const diff = parseSudokuDiff(row.difficulty)
+    const val = Number(row.time_ms ?? NaN)
+    if (!diff || !Number.isFinite(val) || val <= 0) continue
+    const cur = userAnySudokuPb[diff]
+    if (cur === null || val < cur) {
+      userAnySudokuPb[diff] = Math.round(val)
+    }
+  }
+
+  const computeSudokuRanking = (diff: SudokuDifficulty): SudokuModeServerRanking => {
+    const entries = Array.from(sudokuBestNoHintByDiff[diff].entries()).sort(
+      (a, b) => a[1] - b[1],
+    )
+    const idx = entries.findIndex(([uid]) => uid === targetUserId)
+    const noHintPb = idx >= 0 ? entries[idx][1] : null
+    return {
+      difficulty: diff,
+      rank: idx >= 0 ? idx + 1 : null,
+      totalPlayers: entries.length,
+      pbTimeMs: noHintPb ?? userAnySudokuPb[diff],
+      isServerRecordHolder: idx === 0 && entries.length > 0,
+    }
+  }
+
+  const sudokuRankings: Record<SudokuDifficulty, SudokuModeServerRanking> = {
+    easy: computeSudokuRanking('easy'),
+    medium: computeSudokuRanking('medium'),
+    hard: computeSudokuRanking('hard'),
+  }
+
+  const sudokuSolvedCount = Math.max(targetProfile.sudokuSolved, rawUserSudoku.length)
+
   // Phân tích lịch sử ván đấu của người chơi để gắn cờ PB / SR chính xác
   const rawUserScores = (userScoresRes.data ?? []) as Array<Record<string, unknown>>
-  const totalGamesPlayed = rawUserScores.length
+  const totalGamesPlayed = rawUserScores.length + sudokuSolvedCount
 
   // Duyệt theo thứ tự thời gian tăng dần (cũ -> mới) để xác định ván nào lập kỷ lục PB
   const chronological = [...rawUserScores].reverse()
@@ -770,7 +1101,7 @@ export async function fetchFullUserProfileBundle(
     }
   }
 
-  const recentMatches: PlayerRecentMatch[] = rawUserScores.slice(0, 10).map((row, idx) => {
+  const gameScoreMatches: PlayerRecentMatch[] = rawUserScores.slice(0, 10).map((row, idx) => {
     const rowKey = String(row.id ?? `recent-${idx}`)
     const rawChronoIdx = chronological.indexOf(row)
     const lookupKey = String(row.id ?? `idx-${rawChronoIdx}`)
@@ -812,9 +1143,56 @@ export async function fetchFullUserProfileBundle(
     }
   })
 
+  const sudokuRecentMatches: PlayerRecentMatch[] = [...rawUserSudoku]
+    .sort((a, b) => {
+      const ta = a.created_at ? new Date(String(a.created_at)).getTime() : 0
+      const tb = b.created_at ? new Date(String(b.created_at)).getTime() : 0
+      return tb - ta
+    })
+    .slice(0, 10)
+    .map((row, idx) => {
+      const diff = parseSudokuDiff(row.difficulty) ?? 'easy'
+      const timeVal = Math.round(Number(row.time_ms ?? 0))
+      const hints = Number(row.hints_used ?? 0)
+      const isNoHint = hints === 0
+      const isDiffSr =
+        isNoHint &&
+        sudokuRankings[diff].isServerRecordHolder &&
+        sudokuRankings[diff].pbTimeMs === timeVal
+      const isDiffPb = sudokuRankings[diff].pbTimeMs === timeVal
+
+      return {
+        id: String(row.id ?? `sudoku-recent-${idx}`),
+        gameId: 'sudoku',
+        gameLabel: 'Sudoku Trí Tuệ',
+        modeLabel: SUDOKU_DIFFICULTY_META[diff].label,
+        timeMs: timeVal,
+        moveCount: null,
+        isPb: isDiffPb,
+        isSr: isDiffSr,
+        createdAt: String(row.created_at ?? ''),
+      }
+    })
+
+  const recentMatches = [...gameScoreMatches, ...sudokuRecentMatches]
+    .sort((a, b) => {
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0
+      return tb - ta
+    })
+    .slice(0, 10)
+
+  const hasAnySudokuPb = SUDOKU_DIFFICULTIES.some(
+    (d) => sudokuRankings[d].pbTimeMs !== null,
+  )
+  const hasAnySudokuSr = SUDOKU_DIFFICULTIES.some(
+    (d) => sudokuRankings[d].isServerRecordHolder,
+  )
+
   const everPb =
     pbRowIds.size > 0 ||
     xpLogsHasPb ||
+    hasAnySudokuPb ||
     rubikRankings[2].pbTimeMs !== null ||
     rubikRankings[3].pbTimeMs !== null ||
     rubikRankings[4].pbTimeMs !== null
@@ -822,6 +1200,7 @@ export async function fetchFullUserProfileBundle(
   const everSr =
     srRowIds.size > 0 ||
     xpLogsHasSr ||
+    hasAnySudokuSr ||
     rubikRankings[2].isServerRecordHolder ||
     rubikRankings[3].isServerRecordHolder ||
     rubikRankings[4].isServerRecordHolder
@@ -841,6 +1220,8 @@ export async function fetchFullUserProfileBundle(
     xpRank,
     totalServerPlayers,
     rubikRankings,
+    sudokuRankings,
+    sudokuSolvedCount,
     achievements,
     recentMatches,
     totalGamesPlayed,

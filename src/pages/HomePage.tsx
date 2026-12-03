@@ -40,13 +40,14 @@ const GAMES_CATALOG: GameCatalogItem[] = [
   {
     id: 'sudoku',
     title: 'Sudoku Trí Tuệ',
-    subtitle: 'Bảng số logic 9×9 đa cấp độ',
+    subtitle: 'Bảng số 9×9 • Đua Tốc Độ PB & SR',
     description:
-      'Thử thách tư duy logic với các bảng số từ Dễ đến Siêu Khó, rèn luyện sự tập trung mỗi ngày.',
-    badges: ['Tư duy Logic', 'Dễ → Siêu Khó', 'Rèn sự tập trung'],
-    xpRewardHint: 'Sắp ra mắt trên GamehubChildren',
-    status: 'coming_soon',
-    headerBg: 'from-[#F5EBDC] via-[#EEE2CF] to-[#E3EFEA]',
+      'Chinh phục bảng số logic 9×9 duy nhất 1 nghiệm qua 3 độ khó (Dễ, Trung bình, Khó). Tích hợp Ghi chú bút chì nháp tự xóa trùng, Hoàn tác, Gợi ý và Đồng hồ bấm giờ tranh Kỷ lục PB / SR!',
+    badges: ['Dễ / Trung bình / Khó', 'Ghi chú nháp thông minh', 'Đua tốc độ PB / SR'],
+    xpRewardHint: '+25 → +80 XP mỗi ván • PB +50 XP • SR +250 XP',
+    route: '/games/sudoku',
+    status: 'active',
+    headerBg: 'from-[#F5EBDC] via-[#EEE2CF] to-[#DCECE7]',
   },
   {
     id: 'caro',
@@ -160,18 +161,26 @@ export function HomePage() {
               <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                 <Link
                   to="/games/rubik"
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-amber-600 px-6 py-3 text-sm font-extrabold text-white shadow-sm shadow-amber-600/20 transition hover:bg-amber-700 active:scale-95 sm:w-auto"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-amber-600 px-5 py-3 text-sm font-extrabold text-white shadow-sm shadow-amber-600/20 transition hover:bg-amber-700 active:scale-95 sm:w-auto"
                 >
                   <Play className="h-4 w-4 fill-current" />
-                  <span>Chơi Rubik 3D Master</span>
+                  <span>Chơi Rubik 3D</span>
+                </Link>
+
+                <Link
+                  to="/games/sudoku"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-stone-800 px-5 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-stone-900 active:scale-95 sm:w-auto"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>Chơi Sudoku Trí Tuệ</span>
                 </Link>
 
                 <Link
                   to="/games/caro"
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-teal-600 px-6 py-3 text-sm font-extrabold text-white shadow-sm shadow-teal-600/20 transition hover:bg-teal-700 active:scale-95 sm:w-auto"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-teal-600 px-5 py-3 text-sm font-extrabold text-white shadow-sm shadow-teal-600/20 transition hover:bg-teal-700 active:scale-95 sm:w-auto"
                 >
                   <Play className="h-4 w-4 fill-current" />
-                  <span>Chơi Cờ Caro Đấu Trí</span>
+                  <span>Chơi Cờ Caro</span>
                 </Link>
 
                 <Link
@@ -236,8 +245,8 @@ export function HomePage() {
                 Chọn trò chơi yêu thích để học từng bước hoặc thi tài bấm giờ
               </p>
             </div>
-            <span className="rounded-full border border-[#E6DFD3] bg-[#FFFDF9] px-3 py-1 text-xs font-semibold text-stone-600 shadow-2xs">
-              2 Hoạt động • 1 Sắp ra mắt
+            <span className="rounded-full border border-teal-300 bg-teal-50 px-3 py-1 text-xs font-extrabold text-teal-800 shadow-2xs">
+              3/3 Game Đang Hoạt Động
             </span>
           </div>
 

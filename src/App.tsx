@@ -4,6 +4,7 @@ import { GlobalNavbar } from './components/GlobalNavbar'
 import { AuthProvider } from './contexts/AuthContext'
 import { CaroGamePage } from './games/caro/CaroGamePage'
 import { RubikGamePage } from './games/rubik/RubikGamePage'
+import { SudokuGamePage } from './games/sudoku/SudokuGamePage'
 import { HomePage } from './pages/HomePage'
 import { LeaderboardPage } from './pages/LeaderboardPage'
 import { MyProfileRedirect, ProfilePage } from './pages/ProfilePage'
@@ -19,6 +20,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/games/rubik" element={<RubikGamePage />} />
+              <Route path="/games/sudoku" element={<SudokuGamePage />} />
               <Route path="/games/caro" element={<CaroGamePage />} />
               <Route path="/leaderboard" element={<LeaderboardPage />} />
               <Route path="/profile" element={<MyProfileRedirect />} />

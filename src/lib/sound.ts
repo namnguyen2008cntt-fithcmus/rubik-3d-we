@@ -254,6 +254,37 @@ class RubikSoundManager {
     })
   }
 
+  /** Phát âm báo trầm nhẹ khi điền sai số Sudoku */
+  public playMistakeAlert(): void {
+    const ctx = this.ensureContext()
+    if (!ctx) return
+
+    const t0 = ctx.currentTime
+    const freqs = [240, 185]
+    freqs.forEach((f, idx) => {
+      const start = t0 + idx * 0.08
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      osc.frequency.setValueAtTime(f, start)
+
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.setValueAtTime(620, start)
+
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.linearRampToValueAtTime(0.09, start + 0.01)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14)
+
+      osc.connect(filter)
+      filter.connect(gain)
+      gain.connect(ctx.destination)
+
+      osc.start(start)
+      osc.stop(start + 0.15)
+    })
+  }
+
   /** Phát giai điệu êm tai khi hoàn thành khối Rubik hoặc thắng 1 ván đấu */
   public playSolvedChime(): void {
     const ctx = this.ensureContext()

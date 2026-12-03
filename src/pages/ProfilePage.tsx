@@ -8,6 +8,7 @@ import {
   Crown,
   Flame,
   Footprints,
+  Hash,
   Loader2,
   Lock,
   Play,
@@ -24,6 +25,7 @@ import { RubikRankPill, RubikRankProgressCard } from '../components/RubikRankBad
 import { useAuth } from '../contexts/useAuth'
 import { formatTimerMs } from '../lib/cube'
 import type { CubeSize } from '../lib/cube'
+import { SUDOKU_DIFFICULTIES, SUDOKU_DIFFICULTY_META } from '../lib/sudoku'
 import { fetchFullUserProfileBundle, isSupabaseConfigured } from '../lib/supabase'
 import type { FullUserProfileBundle, PlayerAchievementItem } from '../lib/supabase'
 
@@ -175,8 +177,17 @@ export function ProfilePage() {
     )
   }
 
-  const { profile, xpRank, totalServerPlayers, rubikRankings, achievements, recentMatches, totalGamesPlayed } =
-    bundle
+  const {
+    profile,
+    xpRank,
+    totalServerPlayers,
+    rubikRankings,
+    sudokuRankings,
+    sudokuSolvedCount,
+    achievements,
+    recentMatches,
+    totalGamesPlayed,
+  } = bundle
   const isOwnProfile = Boolean(user && user.id === profile.id)
   const initialLetter = (profile.displayName || 'U').trim().charAt(0).toUpperCase()
   const unlockedCount = achievements.filter((a) => a.unlocked).length
@@ -201,6 +212,13 @@ export function ProfilePage() {
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               <span>Chơi Rubik 3D</span>
+            </Link>
+            <Link
+              to="/games/sudoku"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-stone-800 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-stone-900"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>Chơi Sudoku</span>
             </Link>
             <Link
               to="/games/caro"
@@ -252,6 +270,11 @@ export function ProfilePage() {
                   <span className="inline-flex items-center gap-1.5">
                     <Clock className="h-3.5 w-3.5 text-teal-600" />
                     Đã hoàn thành <strong className="text-stone-800">{totalGamesPlayed}</strong> ván đấu
+                  </span>
+                  <span className="text-stone-300">•</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Hash className="h-3.5 w-3.5 text-amber-600" />
+                    Đã giải <strong className="text-stone-800">{sudokuSolvedCount}</strong> ván Sudoku
                   </span>
                 </div>
               </div>
@@ -386,6 +409,84 @@ export function ProfilePage() {
                     {r.pbTimeMs !== null ? (
                       <strong className="font-mono font-black text-teal-700">
                         {formatTimerMs(r.pbTimeMs)}
+                      </strong>
+                    ) : (
+                      <span className="font-medium text-stone-400 italic">Chưa có kỷ lục</span>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Kỷ lục PB & Hạng từng độ khó Sudoku Trí Tuệ (Dễ, Trung bình, Khó) */}
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="flex flex-col justify-between rounded-2xl border border-[#E6DFD3] bg-[#FFFDF9] p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-stone-600 uppercase">
+                  Tổng Sudoku Đã Giải
+                </span>
+                <Hash className="h-4 w-4 text-amber-600" />
+              </div>
+
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span className="font-mono text-2xl font-black text-teal-700">
+                  {sudokuSolvedCount}
+                </span>
+                <span className="text-xs font-semibold text-stone-500">bảng 9×9 hoàn thành</span>
+              </div>
+
+              <div className="mt-2 text-xs font-medium text-stone-600">
+                Xếp hạng đua tốc độ không dùng gợi ý
+              </div>
+            </div>
+
+            {SUDOKU_DIFFICULTIES.map((diff) => {
+              const sRank = sudokuRankings[diff]
+              const diffLabel = SUDOKU_DIFFICULTY_META[diff].label
+              return (
+                <div
+                  key={diff}
+                  className={`flex flex-col justify-between rounded-2xl border p-4 shadow-xs ${
+                    sRank.isServerRecordHolder
+                      ? 'border-amber-400 bg-gradient-to-br from-amber-50/80 to-[#FFFDF9]'
+                      : 'border-[#E6DFD3] bg-[#FFFDF9]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-stone-600 uppercase">
+                      Sudoku • {diffLabel}
+                    </span>
+                    {sRank.isServerRecordHolder ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-600 px-2 py-0.5 text-[10px] font-black text-white">
+                        <Crown className="h-3 w-3" />
+                        TOP 1 SR
+                      </span>
+                    ) : (
+                      <Hash className="h-4 w-4 text-teal-600" />
+                    )}
+                  </div>
+
+                  <div className="mt-3 flex items-baseline gap-1.5">
+                    {sRank.rank !== null ? (
+                      <>
+                        <span className="font-mono text-2xl font-black text-stone-800">
+                          #{sRank.rank}
+                        </span>
+                        <span className="text-xs font-semibold text-stone-500">
+                          / {sRank.totalPlayers} người chơi
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-sm font-bold text-stone-400">Chưa xếp hạng</span>
+                    )}
+                  </div>
+
+                  <div className="mt-2 flex items-center gap-1.5 text-xs">
+                    <span className="text-stone-500">PB tốt nhất:</span>
+                    {sRank.pbTimeMs !== null ? (
+                      <strong className="font-mono font-black text-teal-700">
+                        {formatTimerMs(sRank.pbTimeMs)}
                       </strong>
                     ) : (
                       <span className="font-medium text-stone-400 italic">Chưa có kỷ lục</span>

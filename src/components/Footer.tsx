@@ -85,7 +85,7 @@ export function Footer() {
         <div className="flex flex-col items-start justify-between gap-1.5 border-t border-[#E6DFD3]/80 pt-2.5 text-[11px] text-stone-500 sm:flex-row sm:items-center">
           <p>© 2026 GamehubChildren. All rights reserved.</p>
           <p className="text-[11px] text-stone-500">
-            Sân chơi trí tuệ Rubik 3D &amp; Cờ Caro Đấu Trí thân thiện cho mọi lứa tuổi.
+            Sân chơi trí tuệ Rubik 3D, Sudoku Trí Tuệ &amp; Cờ Caro Đấu Trí thân thiện cho mọi lứa tuổi.
           </p>
         </div>
       </div>
