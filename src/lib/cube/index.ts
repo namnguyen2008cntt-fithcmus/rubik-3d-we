@@ -11,6 +11,7 @@ export {
   createSolvedState54,
   createSolvedStateNxN,
   getInverseMove,
+  resolveSliceMoveNotation,
 } from './constants'
 export {
   computeFreeplayStats,
@@ -43,6 +44,7 @@ export type {
 } from './solver3x3'
 export { solveCubeNxN } from './solverNxN'
 export {
+  areCubeStatesEqual,
   extractState54FromCubies,
   extractStateNxNFromCubies,
   inferCubeSizeFromState,
@@ -56,10 +58,12 @@ export type {
   CubeState54,
   CubeStateNxN,
   CubieData,
+  CubieRayHit,
   CubieStickerMeta,
   FaceName,
   InnerSliceMoveNotation,
   LayerSelectorKind,
+  MiddleSliceMoveNotation,
   MoveDefinition,
   MoveNotation,
   MoveSource,

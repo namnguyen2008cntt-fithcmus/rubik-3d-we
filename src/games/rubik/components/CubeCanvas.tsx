@@ -1,9 +1,9 @@
 import {
   ChevronLeft,
   ChevronRight,
-  Compass,
-  Eye,
+  Focus,
   Gauge,
+  Hand,
   Paintbrush,
   Pause,
   Play,
@@ -14,7 +14,7 @@ import {
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { formatTimerMs } from '../../../lib/cube'
+import { FACE_AXES, formatTimerMs } from '../../../lib/cube'
 import type { CubeSize, FaceName, RubiksCubeEngine, SolveResult } from '../../../lib/cube'
 
 export interface CanvasGuidedOverlayProps {
@@ -23,6 +23,7 @@ export interface CanvasGuidedOverlayProps {
   isPlaying: boolean
   isEngineBusy: boolean
   speedMultiplier: number
+  practiceHint?: string | null
   onChangeSpeed: (speed: number) => void
   onPrevStep: () => void
   onNextStep: () => void
@@ -41,6 +42,8 @@ export interface CanvasFreeplayOverlayProps {
 interface CubeCanvasProps {
   engine: RubiksCubeEngine
   cubeSize: CubeSize
+  canSwipeCube?: boolean
+  onSwipeTurnWillStart?: () => void
   isPaintMode?: boolean
   onPaintSticker?: (face: FaceName, index: number) => void
   guidedOverlay?: CanvasGuidedOverlayProps | null
@@ -48,16 +51,57 @@ interface CubeCanvasProps {
   onlineCountdown?: number | null
 }
 
+interface ScreenTangentAxisOption {
+  rotAxis: 'x' | 'y' | 'z'
+  layerCoord: number
+  /** Vector đơn vị 2D trên màn hình ứng với chiều tăng dương (+rad) quanh `rotAxis` */
+  dirX: number
+  dirY: number
+  /** Độ dài kéo (pixel) tương ứng với góc xoay 90° */
+  pxFor90Deg: number
+}
+
+interface ActivePointerSession {
+  pointerId: number
+  downX: number
+  downY: number
+  lastX: number
+  lastY: number
+  lastMoveTime: number
+  velX: number
+  velY: number
+  startedOnEmptyBg: boolean
+  hitObject: THREE.Object3D | null
+  axisOptions: [ScreenTangentAxisOption, ScreenTangentAxisOption] | null
+  lockedOption: ScreenTangentAxisOption | null
+}
+
 const BASE_CAMERA_UNIT = new THREE.Vector3(4.5, 3.7, 5.1)
+const SWIPE_LOCK_THRESHOLD_PX = 12
 
 function getCameraPosForSize(size: CubeSize): THREE.Vector3 {
   const scale = (2 * size) / 3
   return BASE_CAMERA_UNIT.clone().multiplyScalar(scale)
 }
 
+function projectWorldToScreenPx(
+  worldPt: THREE.Vector3,
+  camera: THREE.Camera,
+  rectWidth: number,
+  rectHeight: number,
+): { x: number; y: number } {
+  const ndc = worldPt.clone().project(camera)
+  return {
+    x: (ndc.x + 1) * 0.5 * rectWidth,
+    y: (1 - ndc.y) * 0.5 * rectHeight,
+  }
+}
+
 export function CubeCanvas({
   engine,
   cubeSize,
+  canSwipeCube = true,
+  onSwipeTurnWillStart,
   isPaintMode = false,
   onPaintSticker,
   guidedOverlay,
@@ -69,13 +113,17 @@ export function CubeCanvas({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const shadowRef = useRef<THREE.Mesh | null>(null)
 
+  const canSwipeCubeRef = useRef(canSwipeCube)
+  const onSwipeTurnWillStartRef = useRef(onSwipeTurnWillStart)
   const paintModeRef = useRef(isPaintMode)
   const onPaintStickerRef = useRef(onPaintSticker)
 
   useEffect(() => {
+    canSwipeCubeRef.current = canSwipeCube
+    onSwipeTurnWillStartRef.current = onSwipeTurnWillStart
     paintModeRef.current = isPaintMode
     onPaintStickerRef.current = onPaintSticker
-  }, [isPaintMode, onPaintSticker])
+  }, [canSwipeCube, isPaintMode, onPaintSticker, onSwipeTurnWillStart])
 
   useEffect(() => {
     const camera = cameraRef.current
@@ -121,9 +169,12 @@ export function CubeCanvas({
     renderer.setSize(width, height)
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.12
+    renderer.domElement.style.touchAction = 'none'
+    renderer.domElement.style.userSelect = 'none'
+    renderer.domElement.style.cursor = 'default'
     container.appendChild(renderer.domElement)
 
-    // Hệ thống ánh sáng ấm & tự nhiên giúp khung nhựa đen và cả 6 mặt màu (đặc biệt mặt Trắng) sắc nét trên nền be cát #EAE2D3
+    // Hệ thống ánh sáng ấm & tự nhiên tôn nổi bật 6 màu miếng dán trên nền be cát
     const ambientLight = new THREE.AmbientLight(0xfffdf8, 1.4)
     scene.add(ambientLight)
 
@@ -143,7 +194,6 @@ export function CubeCanvas({
     rimLight.position.set(-12, 16, -18)
     scene.add(rimLight)
 
-    // Bóng đổ mềm màu nâu cát ấm phía dưới khối Rubik
     const shadowGlow = new THREE.Mesh(
       new THREE.RingGeometry(0.35, 2.85, 48),
       new THREE.MeshBasicMaterial({
@@ -172,38 +222,330 @@ export function CubeCanvas({
 
     const raycaster = new THREE.Raycaster()
     const pointerNdc = new THREE.Vector2()
-    let downX = 0
-    let downY = 0
 
-    const onPointerDown = (ev: PointerEvent) => {
-      downX = ev.clientX
-      downY = ev.clientY
-    }
+    let session: ActivePointerSession | null = null
+    let lastEmptyTapAt = 0
+    let lastEmptyTapX = 0
+    let lastEmptyTapY = 0
 
-    const onPointerUp = (ev: PointerEvent) => {
-      if (!paintModeRef.current || !onPaintStickerRef.current) return
-      const dist = Math.hypot(ev.clientX - downX, ev.clientY - downY)
-      if (dist > 5) return
-
+    const getRayIntersections = (clientX: number, clientY: number) => {
       const rect = renderer.domElement.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) return
-
-      pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1
-      pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1
-
+      if (rect.width <= 0 || rect.height <= 0) {
+        return { hits: [] as THREE.Intersection[], rect }
+      }
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1
       raycaster.setFromCamera(pointerNdc, camera)
       const hits = raycaster.intersectObjects(engine.rootGroup.children, true)
-      if (hits.length === 0) return
+      return { hits, rect }
+    }
 
-      const firstHit = hits[0]
-      const slot = engine.pickStickerFaceSlot(firstHit.object)
-      if (slot) {
-        onPaintStickerRef.current(slot.face, slot.index)
+    /**
+     * Xây dựng 2 phương tiếp tuyến chiếu lên màn hình (Screen-Space Projection)
+     * ứng với 2 trục xoay vuông góc với pháp tuyến mặt vừa chạm `N`:
+     * Vận tốc tiếp tuyến khi quay +1 rad quanh trục `A` là `T = A × N`.
+     */
+    const buildAxisOptions = (
+      coords: [number, number, number],
+      worldNormal: THREE.Vector3,
+      hitPoint: THREE.Vector3,
+      rectWidth: number,
+      rectHeight: number,
+    ): [ScreenTangentAxisOption, ScreenTangentAxisOption] | null => {
+      camera.updateMatrixWorld()
+
+      const candidateAxes: Array<'x' | 'y' | 'z'> =
+        Math.abs(worldNormal.x) > 0.5
+          ? ['y', 'z']
+          : Math.abs(worldNormal.y) > 0.5
+            ? ['x', 'z']
+            : ['x', 'y']
+
+      const p0Screen = projectWorldToScreenPx(hitPoint, camera, rectWidth, rectHeight)
+      const built: ScreenTangentAxisOption[] = []
+
+      for (const rotAxis of candidateAxes) {
+        const axisVec = FACE_AXES[rotAxis]
+        // T = A × N: hướng dịch chuyển thực tế của bề mặt mang pháp tuyến N khi xoay góc dương quanh A
+        const tangent3D = axisVec.clone().cross(worldNormal)
+        const p1World = hitPoint.clone().add(tangent3D)
+        const p1Screen = projectWorldToScreenPx(p1World, camera, rectWidth, rectHeight)
+
+        const sx = p1Screen.x - p0Screen.x
+        const sy = p1Screen.y - p0Screen.y
+        const lenPx = Math.hypot(sx, sy)
+        if (lenPx < 0.001) continue
+
+        const layerCoord =
+          rotAxis === 'x' ? coords[0] : rotAxis === 'y' ? coords[1] : coords[2]
+
+        // Khoảng cách kéo tương đương 90° tỉ lệ tự nhiên theo kích thước khối trên màn hình
+        const pxFor90Deg = Math.max(52, Math.min(132, engine.getSize() * lenPx * 1.12))
+
+        built.push({
+          rotAxis,
+          layerCoord,
+          dirX: sx / lenPx,
+          dirY: sy / lenPx,
+          pxFor90Deg,
+        })
+      }
+
+      return built.length === 2 ? [built[0], built[1]] : null
+    }
+
+    // Sử dụng capture = true để khóa OrbitControls TRƯỚC KHI OrbitControls nhận sự kiện pointerdown khi chạm trúng Rubik!
+    const onPointerDownCapture = (ev: PointerEvent) => {
+      if (session !== null) return
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return
+
+      const { hits, rect } = getRayIntersections(ev.clientX, ev.clientY)
+      const now = performance.now()
+
+      // 1. Trường hợp chạm ra vùng nền trống bên ngoài khối Rubik -> OrbitControls xoay góc nhìn Camera tự do
+      if (hits.length === 0) {
+        controls.enabled = true
+        renderer.domElement.style.cursor = 'grabbing'
+        session = {
+          pointerId: ev.pointerId,
+          downX: ev.clientX,
+          downY: ev.clientY,
+          lastX: ev.clientX,
+          lastY: ev.clientY,
+          lastMoveTime: now,
+          velX: 0,
+          velY: 0,
+          startedOnEmptyBg: true,
+          hitObject: null,
+          axisOptions: null,
+          lockedOption: null,
+        }
+        return
+      }
+
+      // 2. Chế độ Tô màu (Paint Mode): khóa OrbitControls khi chạm vào miếng dán màu để tô chính xác
+      if (paintModeRef.current) {
+        controls.enabled = false
+        session = {
+          pointerId: ev.pointerId,
+          downX: ev.clientX,
+          downY: ev.clientY,
+          lastX: ev.clientX,
+          lastY: ev.clientY,
+          lastMoveTime: now,
+          velX: 0,
+          velY: 0,
+          startedOnEmptyBg: false,
+          hitObject: hits[0].object,
+          axisOptions: null,
+          lockedOption: null,
+        }
+        return
+      }
+
+      // 3. Nếu đang tạm khóa xoay tầng (đang xáo bài, đang tự chạy lời giải, đang đếm ngược 3-2-1 Online)
+      // thì vẫn giữ OrbitControls để người chơi xoay quan sát khối Rubik thoải mái!
+      if (!canSwipeCubeRef.current || engine.isBusy()) {
+        controls.enabled = true
+        renderer.domElement.style.cursor = 'grabbing'
+        return
+      }
+
+      // 4. Chạm/click trúng viên Rubik -> Khóa ngay OrbitControls và chuẩn bị xoay tầng trực tiếp!
+      const rayHit = engine.pickCubieRayHit(hits[0])
+      if (!rayHit) {
+        controls.enabled = true
+        return
+      }
+
+      const axisOptions = buildAxisOptions(
+        rayHit.coords,
+        rayHit.worldNormal,
+        rayHit.hitPoint,
+        rect.width,
+        rect.height,
+      )
+      if (!axisOptions) {
+        controls.enabled = true
+        return
+      }
+
+      controls.enabled = false
+      renderer.domElement.style.cursor = 'grabbing'
+      try {
+        renderer.domElement.setPointerCapture(ev.pointerId)
+      } catch {
+        // Bỏ qua trên các trình duyệt không yêu cầu pointer capture
+      }
+
+      session = {
+        pointerId: ev.pointerId,
+        downX: ev.clientX,
+        downY: ev.clientY,
+        lastX: ev.clientX,
+        lastY: ev.clientY,
+        lastMoveTime: now,
+        velX: 0,
+        velY: 0,
+        startedOnEmptyBg: false,
+        hitObject: hits[0].object,
+        axisOptions,
+        lockedOption: null,
       }
     }
 
-    renderer.domElement.addEventListener('pointerdown', onPointerDown)
-    renderer.domElement.addEventListener('pointerup', onPointerUp)
+    const onPointerMove = (ev: PointerEvent) => {
+      // Cập nhật con trỏ chuột trên máy tính khi rê vào mặt Rubik (`grab`) hoặc ra ngoài (`default`)
+      if (!session) {
+        if (ev.pointerType === 'mouse') {
+          const { hits } = getRayIntersections(ev.clientX, ev.clientY)
+          if (hits.length > 0) {
+            renderer.domElement.style.cursor = paintModeRef.current
+              ? 'crosshair'
+              : canSwipeCubeRef.current
+                ? 'grab'
+                : 'default'
+          } else {
+            renderer.domElement.style.cursor = 'default'
+          }
+        }
+        return
+      }
+
+      if (ev.pointerId !== session.pointerId) return
+
+      const now = performance.now()
+      const dt = Math.max(1, now - session.lastMoveTime)
+      session.velX = (ev.clientX - session.lastX) / dt
+      session.velY = (ev.clientY - session.lastY) / dt
+      session.lastX = ev.clientX
+      session.lastY = ev.clientY
+      session.lastMoveTime = now
+
+      if (!session.axisOptions) return
+
+      const dx = ev.clientX - session.downX
+      const dy = ev.clientY - session.downY
+      const dist = Math.hypot(dx, dy)
+
+      // Chờ vượt ngưỡng 12px để chốt chính xác trục xoay tầng theo hướng vuốt trên màn hình
+      if (!session.lockedOption) {
+        if (dist < SWIPE_LOCK_THRESHOLD_PX) return
+
+        const [opt1, opt2] = session.axisOptions
+        const dot1 = dx * opt1.dirX + dy * opt1.dirY
+        const dot2 = dx * opt2.dirX + dy * opt2.dirY
+        const chosen = Math.abs(dot1) >= Math.abs(dot2) ? opt1 : opt2
+
+        if (!canSwipeCubeRef.current) return
+        const started = engine.beginInteractiveDrag(chosen.rotAxis, chosen.layerCoord)
+        if (!started) return
+
+        session.lockedOption = chosen
+        onSwipeTurnWillStartRef.current?.()
+      }
+
+      // Xoay mượt tầng Rubik theo góc kéo thời gian thực của ngón tay / chuột
+      const opt = session.lockedOption
+      const projPx = dx * opt.dirX + dy * opt.dirY
+      const rawAngle = (projPx / opt.pxFor90Deg) * (Math.PI / 2)
+      const clampedAngle = Math.max(-Math.PI, Math.min(Math.PI, rawAngle))
+      engine.setInteractiveDragAngle(clampedAngle)
+    }
+
+    const finalizePointerSession = (ev: PointerEvent, isCancel: boolean) => {
+      if (!session || ev.pointerId !== session.pointerId) return
+
+      const cur = session
+      session = null
+
+      try {
+        if (renderer.domElement.hasPointerCapture(ev.pointerId)) {
+          renderer.domElement.releasePointerCapture(ev.pointerId)
+        }
+      } catch {
+        // Bỏ qua
+      }
+
+      controls.enabled = true
+
+      const totalDist = Math.hypot(ev.clientX - cur.downX, ev.clientY - cur.downY)
+
+      // 1. Hoàn tất hít (snap) tầng Rubik về góc 90° gần nhất (hoặc hoàn thành 90° nếu vuốt dứt khoát)
+      if (cur.lockedOption) {
+        const opt = cur.lockedOption
+        const dx = ev.clientX - cur.downX
+        const dy = ev.clientY - cur.downY
+        const projPx = dx * opt.dirX + dy * opt.dirY
+        const velAlongAxis = cur.velX * opt.dirX + cur.velY * opt.dirY
+        const dragAngle = Math.max(
+          -Math.PI,
+          Math.min(Math.PI, (projPx / opt.pxFor90Deg) * (Math.PI / 2)),
+        )
+
+        let quarterTurns = Math.max(
+          -2,
+          Math.min(2, Math.round(dragAngle / (Math.PI / 2))),
+        ) as -2 | -1 | 0 | 1 | 2
+
+        if (!isCancel && quarterTurns === 0) {
+          const isDecisiveDrag = Math.abs(dragAngle) >= 0.24
+          const isQuickFlick = Math.abs(velAlongAxis) >= 0.22 && Math.abs(projPx) >= 12
+          if (isDecisiveDrag || isQuickFlick) {
+            quarterTurns = projPx >= 0 ? 1 : -1
+          }
+        }
+
+        engine.finishInteractiveDrag(quarterTurns, 'player')
+      } else if (!isCancel && paintModeRef.current && onPaintStickerRef.current && totalDist <= 6) {
+        // 2. Tô màu miếng dán nếu đang bật chế độ Nhập màu thủ công
+        if (cur.hitObject) {
+          const slot = engine.pickStickerFaceSlot(cur.hitObject)
+          if (slot) {
+            onPaintStickerRef.current(slot.face, slot.index)
+          }
+        }
+      } else if (!isCancel && cur.startedOnEmptyBg && totalDist <= 8) {
+        // 3. Chạm đúp (Double-tap / Double-click) ra nền trống bên ngoài để đưa Camera về góc chuẩn
+        const now = performance.now()
+        if (
+          now - lastEmptyTapAt <= 320 &&
+          Math.hypot(ev.clientX - lastEmptyTapX, ev.clientY - lastEmptyTapY) <= 26
+        ) {
+          camera.position.copy(getCameraPosForSize(engine.getSize()))
+          controls.target.set(0, 0, 0)
+          controls.update()
+          lastEmptyTapAt = 0
+        } else {
+          lastEmptyTapAt = now
+          lastEmptyTapX = ev.clientX
+          lastEmptyTapY = ev.clientY
+        }
+      }
+
+      if (ev.pointerType === 'mouse') {
+        const { hits } = getRayIntersections(ev.clientX, ev.clientY)
+        renderer.domElement.style.cursor =
+          hits.length > 0
+            ? paintModeRef.current
+              ? 'crosshair'
+              : canSwipeCubeRef.current
+                ? 'grab'
+                : 'default'
+            : 'default'
+      } else {
+        renderer.domElement.style.cursor = 'default'
+      }
+    }
+
+    const onPointerUp = (ev: PointerEvent) => finalizePointerSession(ev, false)
+    const onPointerCancel = (ev: PointerEvent) => finalizePointerSession(ev, true)
+
+    const domEl = renderer.domElement
+    domEl.addEventListener('pointerdown', onPointerDownCapture, { capture: true })
+    domEl.addEventListener('pointermove', onPointerMove)
+    domEl.addEventListener('pointerup', onPointerUp)
+    domEl.addEventListener('pointercancel', onPointerCancel)
 
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0]
@@ -233,16 +575,18 @@ export function CubeCanvas({
 
     return () => {
       cancelAnimationFrame(animationFrameId)
-      renderer.domElement.removeEventListener('pointerdown', onPointerDown)
-      renderer.domElement.removeEventListener('pointerup', onPointerUp)
+      domEl.removeEventListener('pointerdown', onPointerDownCapture, { capture: true })
+      domEl.removeEventListener('pointermove', onPointerMove)
+      domEl.removeEventListener('pointerup', onPointerUp)
+      domEl.removeEventListener('pointercancel', onPointerCancel)
       resizeObserver.disconnect()
       controls.dispose()
       scene.remove(engine.rootGroup)
       shadowGlow.geometry.dispose()
       ;(shadowGlow.material as THREE.Material).dispose()
       renderer.dispose()
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement)
+      if (domEl.parentNode === container) {
+        container.removeChild(domEl)
       }
     }
   }, [engine])
@@ -268,45 +612,40 @@ export function CubeCanvas({
 
   return (
     <div
-      className={`relative h-full w-full select-none overflow-hidden rounded-2xl border bg-radial-[at_50%_45%] from-[#F2EBE0] via-[#EAE2D3] to-[#DED4C2] shadow-inner transition ${
+      className={`relative h-full w-full touch-none select-none overscroll-none overflow-hidden rounded-2xl border bg-radial-[at_50%_45%] from-[#F2EBE0] via-[#EAE2D3] to-[#DED4C2] shadow-inner transition ${
         isPaintMode
           ? 'border-amber-500 ring-2 ring-amber-500/30'
           : 'border-[#D5CBB8]'
       }`}
     >
-      <div
-        ref={containerRef}
-        className={`h-full w-full touch-none ${
-          isPaintMode ? 'cursor-crosshair active:cursor-grabbing' : 'cursor-grab active:cursor-grabbing'
-        }`}
-      />
+      <div ref={containerRef} className="h-full w-full touch-none select-none" />
 
       {/* Nhãn hướng dẫn góc trên trái */}
       {isPaintMode ? (
-        <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-130px)] items-center gap-2 rounded-full border border-amber-400/70 bg-amber-50/95 px-3 py-1.5 text-xs font-semibold text-amber-900 shadow-xs backdrop-blur-md">
+        <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-160px)] items-center gap-2 rounded-full border border-amber-400/70 bg-amber-50/95 px-3 py-1.5 text-xs font-semibold text-amber-900 shadow-xs backdrop-blur-md">
           <Paintbrush className="h-3.5 w-3.5 shrink-0 text-amber-600" />
           <span className="truncate">
             Tô màu {cubeSize}×{cubeSize}: Bấm vào ô trên khối 3D hoặc sơ đồ 2D
           </span>
         </div>
       ) : (
-        <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-130px)] items-center gap-2 rounded-full border border-[#DFD6C7] bg-[#FFFDF9]/90 px-3 py-1.5 text-xs font-medium text-stone-700 shadow-xs backdrop-blur-md">
-          <Compass className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+        <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-160px)] items-center gap-2 rounded-full border border-[#DFD6C7] bg-[#FFFDF9]/90 px-3 py-1.5 text-xs font-medium text-stone-700 shadow-xs backdrop-blur-md">
+          <Hand className="h-3.5 w-3.5 shrink-0 text-amber-600" />
           <span className="truncate">
-            Khối {cubeSize}×{cubeSize} • Kéo chuột / vuốt để xoay 360°
+            Vuốt mặt Rubik để xoay tầng • Kéo nền trống xoay góc nhìn
           </span>
         </div>
       )}
 
-      {/* Nút đặt lại góc nhìn camera */}
+      {/* Nút Đặt lại góc nhìn Camera (hỗ trợ cả chạm đúp ra nền trống) */}
       <button
         type="button"
         onClick={handleResetCamera}
-        title="Đặt lại góc nhìn Camera mặc định"
+        title="Đặt lại góc nhìn Camera chuẩn (hoặc chạm đúp ra nền trống)"
         className="absolute top-3 right-3 flex items-center gap-1.5 rounded-xl border border-[#DFD6C7] bg-[#FFFDF9]/92 px-3 py-1.5 text-xs font-semibold text-stone-700 shadow-xs backdrop-blur-md transition hover:border-amber-500/60 hover:bg-white hover:text-amber-700 active:scale-95"
       >
-        <Eye className="h-3.5 w-3.5 text-amber-600" />
-        <span>Góc chuẩn</span>
+        <Focus className="h-3.5 w-3.5 text-amber-600" />
+        <span>Đặt lại góc nhìn</span>
       </button>
 
       {/* Đếm ngược 3 - 2 - 1 lớn chính giữa màn hình 3D khi bắt đầu trận Đấu Online 1v1 */}
@@ -355,7 +694,7 @@ export function CubeCanvas({
             )}
             {freeplayOverlay.phase === 'ready' && (
               <span className="text-teal-700">
-                Sẵn sàng! Xoay nước đầu tiên để bắt đầu bấm giờ
+                Quan sát (Inspection): Vuốt tầng đầu tiên để bắt đầu bấm giờ!
               </span>
             )}
             {freeplayOverlay.phase === 'running' && (
@@ -411,6 +750,12 @@ export function CubeCanvas({
               </span>
             </div>
           </div>
+
+          {guidedOverlay.practiceHint && !isGuidedFinished && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900">
+              {guidedOverlay.practiceHint}
+            </div>
+          )}
 
           <div className="grid grid-cols-4 gap-1.5 sm:flex sm:items-center sm:justify-center sm:gap-2">
             <button

@@ -6,6 +6,7 @@ import {
   MOVE_DEFINITIONS,
   STICKER_HEX,
   createSolvedStateNxN,
+  resolveSliceMoveNotation,
 } from './constants'
 import { generateScrambleMoves } from './scramble'
 import {
@@ -19,6 +20,7 @@ import type {
   CubeSize,
   CubeStateNxN,
   CubieData,
+  CubieRayHit,
   CubieStickerMeta,
   FaceName,
   MoveDefinition,
@@ -31,12 +33,21 @@ import type {
 type SnapshotListener = (snapshot: CubeEngineSnapshot) => void
 
 interface ActiveAnimation {
-  notation: MoveNotation
+  notation: MoveNotation | null
   source: MoveSource
   axisVec: THREE.Vector3
+  startAngle: number
   targetAngle: number
   elapsedMs: number
   durationMs: number
+  activeCubies: CubieData[]
+}
+
+interface InteractiveDragState {
+  axis: 'x' | 'y' | 'z'
+  axisVec: THREE.Vector3
+  layerCoord: number
+  currentAngle: number
   activeCubies: CubieData[]
 }
 
@@ -128,6 +139,7 @@ export class RubiksCubeEngine {
 
   private moveQueue: QueuedMove[] = []
   private activeAnimation: ActiveAnimation | null = null
+  private interactiveDrag: InteractiveDragState | null = null
   private history: MoveNotation[] = []
   private playerMoveCount = 0
   private lastCompletedSource: MoveSource | null = null
@@ -197,6 +209,21 @@ export class RubiksCubeEngine {
   }
 
   private abortActiveMove(): void {
+    if (this.interactiveDrag) {
+      this.pivotGroup.quaternion.identity()
+      this.pivotGroup.updateMatrixWorld(true)
+      for (const cubie of this.interactiveDrag.activeCubies) {
+        this.rootGroup.attach(cubie.mesh)
+        cubie.mesh.position.set(
+          Math.round(cubie.mesh.position.x) || 0,
+          Math.round(cubie.mesh.position.y) || 0,
+          Math.round(cubie.mesh.position.z) || 0,
+        )
+        snapQuaternionOrthogonal90(cubie.mesh.quaternion)
+        cubie.mesh.updateMatrixWorld(true)
+      }
+      this.interactiveDrag = null
+    }
     if (this.activeAnimation) {
       for (const cubie of this.activeAnimation.activeCubies) {
         this.rootGroup.attach(cubie.mesh)
@@ -243,6 +270,10 @@ export class RubiksCubeEngine {
           cubieGroup.quaternion.identity()
 
           const bodyMesh = new THREE.Mesh(this.bodyGeometry, this.bodyMaterial)
+          bodyMesh.userData = {
+            isCubieBody: true,
+            cubieGroup,
+          }
           cubieGroup.add(bodyMesh)
 
           const stickers: CubieStickerMeta[] = []
@@ -448,7 +479,7 @@ export class RubiksCubeEngine {
   }
 
   public pickStickerFaceSlot(object: THREE.Object3D): { face: FaceName; index: number } | null {
-    if (this.activeAnimation || this.moveQueue.length > 0) return null
+    if (this.activeAnimation || this.moveQueue.length > 0 || this.interactiveDrag) return null
     const data = object.userData as
       | { isSticker?: boolean; cubieGroup?: THREE.Group; localNormal?: THREE.Vector3 }
       | undefined
@@ -464,6 +495,142 @@ export class RubiksCubeEngine {
     const nz = Math.round(worldNormal.z) || 0
 
     return resolveFaceAndSlotNxN(nx, ny, nz, x, y, z, this.size)
+  }
+
+  public isBusy(): boolean {
+    return (
+      this.activeAnimation !== null ||
+      this.moveQueue.length > 0 ||
+      this.interactiveDrag !== null
+    )
+  }
+
+  /**
+   * Nhận diện viên cubie & vector pháp tuyến mặt thế giới khi người chơi chạm/click bằng Raycaster.
+   * Hỗ trợ cả trường hợp chạm trúng miếng dán màu (sticker) lẫn viền nhựa đen của viên cubie.
+   */
+  public pickCubieRayHit(hit: THREE.Intersection): CubieRayHit | null {
+    if (this.isBusy()) return null
+
+    const userData = hit.object.userData as
+      | {
+          isSticker?: boolean
+          isCubieBody?: boolean
+          cubieGroup?: THREE.Group
+          localNormal?: THREE.Vector3
+        }
+      | undefined
+
+    const cubieGroup = userData?.cubieGroup
+    if (!cubieGroup) return null
+
+    const cx = Math.round(cubieGroup.position.x) || 0
+    const cy = Math.round(cubieGroup.position.y) || 0
+    const cz = Math.round(cubieGroup.position.z) || 0
+
+    const worldNormal = new THREE.Vector3()
+    if (userData?.isSticker && userData.localNormal) {
+      worldNormal.copy(userData.localNormal).applyQuaternion(cubieGroup.quaternion)
+    } else if (hit.face) {
+      worldNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld)
+    } else {
+      return null
+    }
+
+    // Chuẩn hóa pháp tuyến về đúng trục đơn vị chính (±X, ±Y, ±Z)
+    const ax = Math.abs(worldNormal.x)
+    const ay = Math.abs(worldNormal.y)
+    const az = Math.abs(worldNormal.z)
+    if (ax >= ay && ax >= az) {
+      worldNormal.set(worldNormal.x >= 0 ? 1 : -1, 0, 0)
+    } else if (ay >= ax && ay >= az) {
+      worldNormal.set(0, worldNormal.y >= 0 ? 1 : -1, 0)
+    } else {
+      worldNormal.set(0, 0, worldNormal.z >= 0 ? 1 : -1)
+    }
+
+    return {
+      cubieGroup,
+      coords: [cx, cy, cz],
+      worldNormal,
+      hitPoint: hit.point.clone(),
+    }
+  }
+
+  /**
+   * Bắt đầu xoay tương tác theo tay (gom các cubie thuộc tầng `layerCoord` vào `pivotGroup` tạm thời theo đúng RULES.md)
+   */
+  public beginInteractiveDrag(axis: 'x' | 'y' | 'z', layerCoord: number): boolean {
+    if (this.isBusy()) return false
+
+    const activeCubies = this.cubies.filter(
+      (cubie) => (Math.round(cubie.mesh.position[axis]) || 0) === layerCoord,
+    )
+    if (activeCubies.length === 0) return false
+
+    this.pivotGroup.position.set(0, 0, 0)
+    this.pivotGroup.quaternion.identity()
+    this.pivotGroup.updateMatrixWorld(true)
+
+    for (const cubie of activeCubies) {
+      this.pivotGroup.attach(cubie.mesh)
+    }
+
+    this.interactiveDrag = {
+      axis,
+      axisVec: FACE_AXES[axis],
+      layerCoord,
+      currentAngle: 0,
+      activeCubies,
+    }
+    return true
+  }
+
+  /**
+   * Cập nhật góc xoay thời gian thực bằng Quaternion khi chuột/ngón tay đang kéo
+   */
+  public setInteractiveDragAngle(angleRad: number): void {
+    if (!this.interactiveDrag) return
+    this.interactiveDrag.currentAngle = angleRad
+    this.pivotGroup.quaternion.setFromAxisAngle(this.interactiveDrag.axisVec, angleRad)
+  }
+
+  /**
+   * Khi người chơi thả tay (`pointerup` / `pointercancel`):
+   * Tự động hít (snap) êm ái từ góc kéo hiện tại về bội số 90° (`quarterTurns * π/2`),
+   * sau đó làm tròn tọa độ `Math.round` & chuẩn hóa Quaternion 90° theo đúng `RULES.md`.
+   */
+  public finishInteractiveDrag(
+    quarterTurns: -2 | -1 | 0 | 1 | 2,
+    source: MoveSource = 'player',
+  ): MoveNotation | null {
+    if (!this.interactiveDrag) return null
+
+    const drag = this.interactiveDrag
+    this.interactiveDrag = null
+
+    const targetAngle = quarterTurns * (Math.PI / 2)
+    const notation =
+      quarterTurns === 0
+        ? null
+        : resolveSliceMoveNotation(drag.axis, drag.layerCoord, quarterTurns, this.size)
+
+    const remainingAngle = Math.abs(targetAngle - drag.currentAngle)
+    const snapDurationMs = Math.max(45, Math.min(135, Math.round((remainingAngle / (Math.PI / 2)) * 115)))
+
+    this.activeAnimation = {
+      notation,
+      source,
+      axisVec: drag.axisVec,
+      startAngle: drag.currentAngle,
+      targetAngle,
+      elapsedMs: 0,
+      durationMs: snapDurationMs,
+      activeCubies: drag.activeCubies,
+    }
+
+    this.emit()
+    return notation
   }
 
   private tryStartNextMove(): void {
@@ -495,6 +662,7 @@ export class RubiksCubeEngine {
       notation: next.notation,
       source: next.source,
       axisVec,
+      startAngle: 0,
       targetAngle: def.angle,
       elapsedMs: 0,
       durationMs: effectiveDuration,
@@ -503,6 +671,11 @@ export class RubiksCubeEngine {
   }
 
   public update(deltaMs: number): void {
+    if (this.interactiveDrag) {
+      // Đang giữ chuột/ngón tay kéo trực tiếp trên tầng Rubik
+      return
+    }
+
     if (!this.activeAnimation) {
       this.tryStartNextMove()
       return
@@ -514,7 +687,8 @@ export class RubiksCubeEngine {
     if (anim.elapsedMs < anim.durationMs) {
       const progress = Math.min(1, anim.elapsedMs / anim.durationMs)
       const eased = easeOutCubic(progress)
-      this.pivotGroup.quaternion.setFromAxisAngle(anim.axisVec, anim.targetAngle * eased)
+      const angleNow = anim.startAngle + (anim.targetAngle - anim.startAngle) * eased
+      this.pivotGroup.quaternion.setFromAxisAngle(anim.axisVec, angleNow)
       return
     }
 
@@ -537,11 +711,13 @@ export class RubiksCubeEngine {
     this.pivotGroup.quaternion.identity()
     this.pivotGroup.updateMatrixWorld(true)
 
-    this.history.push(anim.notation)
-    if (anim.source === 'player') {
-      this.playerMoveCount++
+    if (anim.notation !== null) {
+      this.history.push(anim.notation)
+      if (anim.source === 'player') {
+        this.playerMoveCount++
+      }
+      this.lastCompletedSource = anim.source
     }
-    this.lastCompletedSource = anim.source
     this.activeAnimation = null
     this.syncStateFrom3D()
 

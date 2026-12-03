@@ -134,3 +134,15 @@ export function inferCubeSizeFromState(state: CubeStateNxN): CubeSize {
   if (len === 16) return 4
   return 3
 }
+
+export function areCubeStatesEqual(a: CubeStateNxN, b: CubeStateNxN): boolean {
+  for (const face of FACE_ORDER) {
+    const arrA = a[face]
+    const arrB = b[face]
+    if (arrA.length !== arrB.length) return false
+    for (let i = 0; i < arrA.length; i++) {
+      if (arrA[i] !== arrB[i]) return false
+    }
+  }
+  return true
+}

@@ -8,8 +8,10 @@ import {
   FACE_DEFAULT_COLOR,
   FACE_VIETNAMESE_NAME,
   RubiksCubeEngine,
+  areCubeStatesEqual,
   computeFreeplayStats,
   createSolvedStateNxN,
+  getInverseMove,
   loadSolvesFromStorage,
   saveSolvesToStorage,
   solveCubeNxN,
@@ -94,6 +96,7 @@ export function RubikGamePage() {
   const [solution, setSolution] = useState<SolveResult | null>(null)
   const [solveStartState, setSolveStartState] = useState<CubeStateNxN | null>(null)
   const [stepCursor, setStepCursor] = useState(0)
+  const [practiceHint, setPracticeHint] = useState<string | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [speedMultiplier, setSpeedMultiplier] = useState(1)
 
@@ -142,6 +145,10 @@ export function RubikGamePage() {
 
   const lastSoundMoveKeyRef = useRef<string>('')
   const prevWasSolvedRef = useRef<boolean>(true)
+  const solutionRef = useRef<SolveResult | null>(solution)
+  const stepCursorRef = useRef<number>(stepCursor)
+  const solutionStepStatesRef = useRef<CubeStateNxN[]>([])
+  const prevHistoryLenRef = useRef<number>(0)
 
   useEffect(() => {
     appModeRef.current = appMode
@@ -171,6 +178,11 @@ export function RubikGamePage() {
     onlineMatchRef.current = onlineMatch
     myOnlineFinishedRef.current = myOnlineFinished
   }, [myOnlineFinished, onlineMatch, onlineStage])
+
+  useEffect(() => {
+    solutionRef.current = solution
+    stepCursorRef.current = stepCursor
+  }, [solution, stepCursor])
 
   useEffect(() => {
     if (!celebrationBanner) return
@@ -391,15 +403,82 @@ export function RubikGamePage() {
 
       const busy = nextSnap.activeMove !== null || nextSnap.queueLength > 0
 
-      // 1. Chế độ Học tập
-      if (
-        appModeRef.current === 'learn' &&
-        !busy &&
-        nextSnap.isSolved &&
-        !prevWasSolvedRef.current &&
-        nextSnap.history.length > 0
-      ) {
-        soundManager.playSolvedChime()
+      // 1. Chế độ Học tập: tự động nhận diện bước vuốt/xoay của người chơi khớp với công thức hướng dẫn
+      if (appModeRef.current === 'learn' && !busy) {
+        const activeSol = solutionRef.current
+        const states = solutionStepStatesRef.current
+        const curCursor = stepCursorRef.current
+
+        if (
+          activeSol &&
+          !activeSol.alreadySolved &&
+          states.length === activeSol.steps.length + 1 &&
+          nextSnap.lastCompletedSource === 'player' &&
+          nextSnap.history.length !== prevHistoryLenRef.current
+        ) {
+          prevHistoryLenRef.current = nextSnap.history.length
+          const expectedStep = activeSol.steps[curCursor]
+
+          if (
+            curCursor < activeSol.steps.length &&
+            areCubeStatesEqual(nextSnap.state54, states[curCursor + 1])
+          ) {
+            const nextCur = curCursor + 1
+            stepCursorRef.current = nextCur
+            setStepCursor(nextCur)
+            setPracticeHint(null)
+          } else if (
+            curCursor > 0 &&
+            areCubeStatesEqual(nextSnap.state54, states[curCursor - 1])
+          ) {
+            const prevCur = curCursor - 1
+            stepCursorRef.current = prevCur
+            setStepCursor(prevCur)
+            setPracticeHint(null)
+          } else if (
+            curCursor <= activeSol.steps.length &&
+            areCubeStatesEqual(nextSnap.state54, states[curCursor])
+          ) {
+            setPracticeHint(null)
+          } else if (expectedStep) {
+            const lastMove = nextSnap.history[nextSnap.history.length - 1]
+            // Kiểm tra nếu người chơi vừa vuốt được nửa bước 180° (ví dụ U của U2) hoặc 1 lớp của bước 2 lớp rộng 4x4 (ví dụ R của Rw)
+            const isHalfOfDouble =
+              expectedStep.token.endsWith('2') &&
+              lastMove &&
+              expectedStep.token.startsWith(lastMove.replace("'", ''))
+            const isPartOfWide =
+              expectedStep.token.includes('w') &&
+              lastMove &&
+              (lastMove.startsWith(expectedStep.token[0]) ||
+                lastMove.startsWith(`2${expectedStep.token[0]}`))
+
+            if (isHalfOfDouble) {
+              setPracticeHint(
+                `Đã xoay 90° (1/2 của ${expectedStep.token}) — vuốt tiếp 90° cùng chiều để hoàn tất bước!`,
+              )
+            } else if (isPartOfWide) {
+              setPracticeHint(
+                `Bước ${expectedStep.token} gồm 2 lớp — hãy xoay thêm lớp đi kèm để hoàn tất bước!`,
+              )
+            } else if (lastMove) {
+              const undoNotation = getInverseMove(lastMove)
+              setPracticeHint(
+                `Bạn vừa xoay ${lastMove} (công thức cần ${expectedStep.token}). Xoay ${undoNotation} để quay lại hoặc bấm nút Đầu.`,
+              )
+            }
+          }
+        } else {
+          prevHistoryLenRef.current = nextSnap.history.length
+        }
+
+        if (
+          nextSnap.isSolved &&
+          !prevWasSolvedRef.current &&
+          nextSnap.history.length > 0
+        ) {
+          soundManager.playSolvedChime()
+        }
       }
       prevWasSolvedRef.current = nextSnap.isSolved
 
@@ -604,7 +683,9 @@ export function RubikGamePage() {
     setSolution(null)
     setSolveStartState(null)
     setStepCursor(0)
+    setPracticeHint(null)
     setSolveError(null)
+    solutionStepStatesRef.current = []
   }, [])
 
   const resetFreeplayTimer = useCallback(() => {
@@ -760,6 +841,20 @@ export function RubikGamePage() {
     engine.reset()
   }, [engine, resetOnlineArenaToLobby])
 
+  // Bắt đầu ngay đồng hồ Freeplay chuẩn WCA ngay tại khoảnh khắc cú vuốt đầu tiên trên khối 3D khởi phát
+  const handleSwipeTurnWillStart = useCallback(() => {
+    if (appModeRef.current === 'freeplay' && freeplayPhaseRef.current === 'ready') {
+      startTimeRef.current = performance.now()
+      freeplayPhaseRef.current = 'running'
+      setFreeplayPhase('running')
+      setElapsedMs(0)
+      setIsNewPb(false)
+      setLastReward(null)
+      setCelebrationBanner(null)
+      engine.clearHistoryOnly()
+    }
+  }, [engine])
+
   const triggerPlayerMove = useCallback(
     (notation: MoveNotation) => {
       if (isPaintMode || isPlaying) return
@@ -776,10 +871,6 @@ export function RubikGamePage() {
         }
       }
 
-      if (solution) {
-        clearActiveSolution()
-      }
-
       if (appModeRef.current === 'freeplay' && freeplayPhaseRef.current === 'ready') {
         startTimeRef.current = performance.now()
         freeplayPhaseRef.current = 'running'
@@ -793,7 +884,7 @@ export function RubikGamePage() {
 
       engine.enqueueMove(notation, undefined, 'player')
     },
-    [clearActiveSolution, engine, isPaintMode, isPlaying, solution],
+    [engine, isPaintMode, isPlaying],
   )
 
   const handleScramble = useCallback(() => {
@@ -905,9 +996,22 @@ export function RubikGamePage() {
     window.setTimeout(() => {
       try {
         const result = solveCubeNxN(currentState, solverMode)
+        // Tiền tính toán chuỗi trạng thái chuẩn của từng bước để nhận diện tự động khi người chơi tự vuốt theo công thức
+        const simEngine = new RubiksCubeEngine(cubeSize)
+        simEngine.setState54(currentState)
+        const expectedStates: CubeStateNxN[] = [cloneStateNxN(currentState)]
+        for (const st of result.steps) {
+          simEngine.applyMovesInstant(st.atomicMoves, 'system')
+          expectedStates.push(cloneStateNxN(simEngine.getSnapshot().state54))
+        }
+        simEngine.dispose()
+        solutionStepStatesRef.current = expectedStates
+        prevHistoryLenRef.current = engine.getSnapshot().history.length
+
         setSolveStartState(currentState)
         setSolution(result)
         setStepCursor(0)
+        setPracticeHint(null)
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Không thể giải trạng thái Rubik này.'
         setSolveError(msg)
@@ -915,7 +1019,7 @@ export function RubikGamePage() {
         setIsSolvingCompute(false)
       }
     }, 20)
-  }, [engine, solverMode])
+  }, [cubeSize, engine, solverMode])
 
   const stepDurationMs = useMemo(
     () => Math.max(65, Math.round(220 / speedMultiplier)),
@@ -924,28 +1028,49 @@ export function RubikGamePage() {
 
   const handleNextStep = useCallback(() => {
     if (!solution || isEngineBusy || stepCursor >= solution.steps.length) return
+    const expectedStates = solutionStepStatesRef.current
+    if (expectedStates[stepCursor] && !areCubeStatesEqual(engine.getSnapshot().state54, expectedStates[stepCursor])) {
+      engine.setState54(expectedStates[stepCursor])
+    }
     const step = solution.steps[stepCursor]
     engine.enqueueMoves(step.atomicMoves, stepDurationMs, 'solver')
+    setPracticeHint(null)
     setStepCursor((c) => c + 1)
   }, [engine, isEngineBusy, solution, stepCursor, stepDurationMs])
 
   const handlePrevStep = useCallback(() => {
     if (!solution || isEngineBusy || stepCursor <= 0) return
+    const expectedStates = solutionStepStatesRef.current
+    if (expectedStates[stepCursor] && !areCubeStatesEqual(engine.getSnapshot().state54, expectedStates[stepCursor])) {
+      engine.setState54(expectedStates[stepCursor])
+    }
     const prevStep = solution.steps[stepCursor - 1]
     engine.enqueueMoves(prevStep.inverseAtomicMoves, stepDurationMs, 'solver')
+    setPracticeHint(null)
     setStepCursor((c) => c - 1)
   }, [engine, isEngineBusy, solution, stepCursor, stepDurationMs])
 
   const handleTogglePlay = useCallback(() => {
     if (!solution || solution.alreadySolved) return
     if (stepCursor >= solution.steps.length) return
+    const expectedStates = solutionStepStatesRef.current
+    if (
+      !isPlaying &&
+      expectedStates[stepCursor] &&
+      !areCubeStatesEqual(engine.getSnapshot().state54, expectedStates[stepCursor])
+    ) {
+      engine.setState54(expectedStates[stepCursor])
+    }
+    setPracticeHint(null)
     setIsPlaying((prev) => !prev)
-  }, [solution, stepCursor])
+  }, [engine, isPlaying, solution, stepCursor])
 
   const handleRestartSolution = useCallback(() => {
     if (!solveStartState) return
     setIsPlaying(false)
+    setPracticeHint(null)
     engine.setState54(solveStartState)
+    prevHistoryLenRef.current = engine.getSnapshot().history.length
     setStepCursor(0)
   }, [engine, solveStartState])
 
@@ -1053,6 +1178,7 @@ export function RubikGamePage() {
           isPlaying,
           isEngineBusy,
           speedMultiplier,
+          practiceHint,
           onChangeSpeed: setSpeedMultiplier,
           onPrevStep: handlePrevStep,
           onNextStep: handleNextStep,
@@ -1209,6 +1335,8 @@ export function RubikGamePage() {
             <CubeCanvas
               engine={engine}
               cubeSize={cubeSize}
+              canSwipeCube={!isMoveControlsDisabled}
+              onSwipeTurnWillStart={handleSwipeTurnWillStart}
               isPaintMode={isPaintMode}
               onPaintSticker={handlePaintSticker}
               guidedOverlay={guidedOverlay}

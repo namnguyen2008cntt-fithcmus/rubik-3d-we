@@ -66,7 +66,22 @@ export type InnerSliceMoveNotation =
   | "2B'"
   | '2B2'
 
-export type MoveNotation = OuterMoveNotation | WideMoveNotation | InnerSliceMoveNotation
+export type MiddleSliceMoveNotation =
+  | 'M'
+  | "M'"
+  | 'M2'
+  | 'E'
+  | "E'"
+  | 'E2'
+  | 'S'
+  | "S'"
+  | 'S2'
+
+export type MoveNotation =
+  | OuterMoveNotation
+  | WideMoveNotation
+  | InnerSliceMoveNotation
+  | MiddleSliceMoveNotation
 
 export type MoveSource = 'player' | 'scramble' | 'solver' | 'system'
 
@@ -113,6 +128,13 @@ export interface QueuedMove {
   notation: MoveNotation
   durationMs: number
   source: MoveSource
+}
+
+export interface CubieRayHit {
+  cubieGroup: THREE.Group
+  coords: [number, number, number]
+  worldNormal: THREE.Vector3
+  hitPoint: THREE.Vector3
 }
 
 export interface CubeEngineSnapshot {

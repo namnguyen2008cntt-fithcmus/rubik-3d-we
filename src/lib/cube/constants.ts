@@ -123,6 +123,86 @@ function buildMoveDefinitions(): Record<MoveNotation, MoveDefinition> {
     }
   }
 
+  // Bổ sung 3 tầng giữa chuẩn WCA cho khối 3x3: M (theo chiều L), E (theo chiều D), S (theo chiều F)
+  const middleSpecs: Array<{
+    slice: 'M' | 'E' | 'S'
+    followsFace: FaceName
+    axis: 'x' | 'y' | 'z'
+    sideSign: 1 | -1
+    cwAngle: number
+    viLabel: string
+  }> = [
+    {
+      slice: 'M',
+      followsFace: 'L',
+      axis: 'x',
+      sideSign: -1,
+      cwAngle: HALF_PI,
+      viLabel: 'tầng giữa dọc M (theo chiều L)',
+    },
+    {
+      slice: 'E',
+      followsFace: 'D',
+      axis: 'y',
+      sideSign: -1,
+      cwAngle: HALF_PI,
+      viLabel: 'tầng giữa ngang E (theo chiều D)',
+    },
+    {
+      slice: 'S',
+      followsFace: 'F',
+      axis: 'z',
+      sideSign: 1,
+      cwAngle: -HALF_PI,
+      viLabel: 'tầng giữa đứng S (theo chiều F)',
+    },
+  ]
+
+  for (const ms of middleSpecs) {
+    const cw = ms.slice as MoveNotation
+    const ccw = `${ms.slice}'` as MoveNotation
+    const dbl = `${ms.slice}2` as MoveNotation
+
+    map[cw] = {
+      notation: cw,
+      face: ms.followsFace,
+      axis: ms.axis,
+      sideSign: ms.sideSign,
+      layerKind: 'inner',
+      angle: ms.cwAngle,
+      isPrime: false,
+      isDouble: false,
+      inverse: ccw,
+      description: `Xoay ${ms.viLabel} 90° thuận chiều`,
+    }
+
+    map[ccw] = {
+      notation: ccw,
+      face: ms.followsFace,
+      axis: ms.axis,
+      sideSign: ms.sideSign,
+      layerKind: 'inner',
+      angle: -ms.cwAngle,
+      isPrime: true,
+      isDouble: false,
+      inverse: cw,
+      description: `Xoay ${ms.viLabel} 90° ngược chiều`,
+    }
+
+    map[dbl] = {
+      notation: dbl,
+      face: ms.followsFace,
+      axis: ms.axis,
+      sideSign: ms.sideSign,
+      layerKind: 'inner',
+      angle: ms.cwAngle > 0 ? PI : -PI,
+      isPrime: false,
+      isDouble: true,
+      inverse: dbl,
+      description: `Xoay ${ms.viLabel} 180°`,
+    }
+  }
+
   return map
 }
 
@@ -185,4 +265,56 @@ export function createSolvedState54(): CubeStateNxN {
 
 export function getInverseMove(move: MoveNotation): MoveNotation {
   return MOVE_DEFINITIONS[move].inverse
+}
+
+/**
+ * Xác định ký hiệu MoveNotation chuẩn xác khi người chơi kéo/vuốt trực tiếp 1 tầng `layerCoord`
+ * quanh trục dương `+axis` với số góc phần tư `quarterTurns` ∈ {-2, -1, 1, 2}.
+ */
+export function resolveSliceMoveNotation(
+  axis: 'x' | 'y' | 'z',
+  layerCoord: number,
+  quarterTurns: -2 | -1 | 1 | 2,
+  size: CubeSize,
+): MoveNotation {
+  const maxCoord = size - 1
+
+  let prefix = ''
+  let cwQuarterSign: 1 | -1 = -1
+
+  if (layerCoord >= maxCoord) {
+    // Tầng ngoài phía dương: R (+X), U (+Y), F (+Z) đều có góc CW = -π/2 (quarterTurns = -1)
+    prefix = axis === 'x' ? 'R' : axis === 'y' ? 'U' : 'F'
+    cwQuarterSign = -1
+  } else if (layerCoord <= -maxCoord) {
+    // Tầng ngoài phía âm: L (-X), D (-Y), B (-Z) đều có góc CW = +π/2 (quarterTurns = +1)
+    prefix = axis === 'x' ? 'L' : axis === 'y' ? 'D' : 'B'
+    cwQuarterSign = 1
+  } else if (size === 3 && layerCoord === 0) {
+    // Tầng giữa M, E, S của khối 3x3
+    if (axis === 'x') {
+      prefix = 'M'
+      cwQuarterSign = 1
+    } else if (axis === 'y') {
+      prefix = 'E'
+      cwQuarterSign = 1
+    } else {
+      prefix = 'S'
+      cwQuarterSign = -1
+    }
+  } else if (layerCoord > 0) {
+    // Tầng trong phía dương của khối 4x4 (coord = +1): 2R, 2U, 2F
+    prefix = axis === 'x' ? '2R' : axis === 'y' ? '2U' : '2F'
+    cwQuarterSign = -1
+  } else {
+    // Tầng trong phía âm của khối 4x4 (coord = -1): 2L, 2D, 2B
+    prefix = axis === 'x' ? '2L' : axis === 'y' ? '2D' : '2B'
+    cwQuarterSign = 1
+  }
+
+  if (Math.abs(quarterTurns) === 2) {
+    return `${prefix}2` as MoveNotation
+  }
+
+  return (quarterTurns === cwQuarterSign ? prefix : `${prefix}'`) as MoveNotation
 }
