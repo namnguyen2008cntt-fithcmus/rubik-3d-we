@@ -88,13 +88,13 @@ export function MoveControls({
   disabled = false,
 }: MoveControlsProps) {
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5 backdrop-blur-md">
+    <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-[#E6DFD3] bg-[#FFFDF9] p-3.5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <h2 className="text-xs font-semibold tracking-wide text-slate-200 uppercase sm:text-sm">
+        <h2 className="text-xs font-bold tracking-wide text-stone-800 uppercase sm:text-sm">
           Điều khiển lớp ngoài ({cubeSize}×{cubeSize})
         </h2>
-        <div className="flex items-center gap-1 text-[11px] text-slate-400">
-          <Keyboard className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+        <div className="flex items-center gap-1 text-[11px] text-stone-500">
+          <Keyboard className="h-3.5 w-3.5 shrink-0 text-amber-600" />
           <span>U D L R F B (+Shift = &apos;)</span>
         </div>
       </div>
@@ -107,14 +107,14 @@ export function MoveControls({
           return (
             <div
               key={face}
-              className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-slate-800 bg-slate-950/70 p-2"
+              className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#FAF6EE] p-2"
             >
               <div className="flex min-w-0 items-center gap-1.5">
                 <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white/20"
+                  className="h-3 w-3 shrink-0 rounded-full ring-1 ring-stone-500/50"
                   style={{ backgroundColor: colorHex }}
                 />
-                <span className="truncate text-xs font-medium text-slate-300">{label}</span>
+                <span className="truncate text-xs font-bold text-stone-700">{label}</span>
               </div>
 
               <div className="grid min-w-0 grid-cols-3 gap-1">
@@ -123,13 +123,17 @@ export function MoveControls({
                   disabled={disabled}
                   onClick={() => onMove(cw)}
                   title={`Xoay ${cw} 90° thuận kim đồng hồ (Phím ${face})`}
-                  className={`flex min-w-0 items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
+                  className={`flex min-h-[38px] min-w-0 items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
                     activeMove === cw
-                      ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
-                      : 'border-slate-700/80 bg-slate-900 text-slate-100 hover:border-cyan-500/60 hover:bg-slate-800'
+                      ? 'border-teal-500 bg-teal-600 text-white shadow-2xs'
+                      : 'border-[#DFD6C7] bg-white text-stone-800 hover:border-teal-500/60 hover:bg-teal-50'
                   }`}
                 >
-                  <RotateCw className="h-3 w-3 shrink-0 text-cyan-400" />
+                  <RotateCw
+                    className={`h-3 w-3 shrink-0 ${
+                      activeMove === cw ? 'text-white' : 'text-teal-600'
+                    }`}
+                  />
                   <span>{cw}</span>
                 </button>
 
@@ -138,13 +142,17 @@ export function MoveControls({
                   disabled={disabled}
                   onClick={() => onMove(ccw)}
                   title={`Xoay ${ccw} 90° ngược kim đồng hồ (Shift + ${face})`}
-                  className={`flex min-w-0 items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
+                  className={`flex min-h-[38px] min-w-0 items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
                     activeMove === ccw
-                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                      : 'border-slate-700/80 bg-slate-900 text-slate-100 hover:border-amber-500/60 hover:bg-slate-800'
+                      ? 'border-amber-600 bg-amber-600 text-white shadow-2xs'
+                      : 'border-[#DFD6C7] bg-white text-stone-800 hover:border-amber-500/60 hover:bg-amber-50'
                   }`}
                 >
-                  <RotateCcw className="h-3 w-3 shrink-0 text-amber-400" />
+                  <RotateCcw
+                    className={`h-3 w-3 shrink-0 ${
+                      activeMove === ccw ? 'text-white' : 'text-amber-600'
+                    }`}
+                  />
                   <span>{ccw}</span>
                 </button>
 
@@ -153,10 +161,10 @@ export function MoveControls({
                   disabled={disabled}
                   onClick={() => onMove(dbl)}
                   title={`Xoay ${dbl} 180°`}
-                  className={`flex min-w-0 items-center justify-center rounded-lg border px-1 py-1.5 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
+                  className={`flex min-h-[38px] min-w-0 items-center justify-center rounded-lg border px-1 py-1.5 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
                     activeMove === dbl
-                      ? 'border-violet-400 bg-violet-500/20 text-violet-200'
-                      : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:border-violet-500/60 hover:bg-slate-800'
+                      ? 'border-stone-700 bg-stone-800 text-white'
+                      : 'border-[#DFD6C7] bg-white text-stone-700 hover:border-stone-400 hover:bg-[#F5EFE6]'
                   }`}
                 >
                   <span>{dbl}</span>
@@ -167,32 +175,32 @@ export function MoveControls({
         })}
       </div>
 
-      {/* Bổ sung ký hiệu xoay 2 lớp rộng (Uw, Dw, Lw, Rw, Fw, Bw) riêng cho khối 4x4 */}
+      {/* Bổ sung ký hiệu xoay 2 lớp rộng riêng cho khối 4x4 */}
       {cubeSize === 4 && (
-        <div className="flex min-w-0 flex-col gap-2 border-t border-slate-800/90 pt-3">
+        <div className="flex min-w-0 flex-col gap-2 border-t border-[#E6DFD3] pt-3">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-violet-300 uppercase">
-              <Layers2 className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+            <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-amber-700 uppercase">
+              <Layers2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
               <span>Lớp rộng 4×4 (Wide Moves)</span>
             </div>
-            <span className="text-[11px] text-slate-400">Giữ phím W + U/D/L/R/F/B</span>
+            <span className="text-[11px] text-stone-500">Giữ phím W + U/D/L/R/F/B</span>
           </div>
 
           <div className="grid min-w-0 grid-cols-2 gap-1.5">
             {FACE_GROUPS.map(({ face, wideCw, wideCcw, wideDbl }) => (
               <div
                 key={`wide-${face}`}
-                className="grid min-w-0 grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/70 p-1.5"
+                className="grid min-w-0 grid-cols-3 gap-1 rounded-xl border border-[#E6DFD3] bg-[#FAF6EE] p-1.5"
               >
                 <button
                   type="button"
                   disabled={disabled}
                   onClick={() => onMove(wideCw)}
                   title={`Xoay 2 lớp ${wideCw} thuận chiều (Giữ W + ${face})`}
-                  className={`flex min-w-0 items-center justify-center rounded-md border px-1 py-1 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:opacity-45 ${
+                  className={`flex min-h-[36px] min-w-0 items-center justify-center rounded-md border px-1 py-1 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:opacity-45 ${
                     activeMove === wideCw
-                      ? 'border-violet-400 bg-violet-500/25 text-violet-200'
-                      : 'border-slate-700/80 bg-slate-900 text-slate-200 hover:border-violet-500/60 hover:bg-slate-800'
+                      ? 'border-teal-600 bg-teal-600 text-white'
+                      : 'border-[#DFD6C7] bg-white text-stone-800 hover:border-teal-500/60 hover:bg-teal-50'
                   }`}
                 >
                   {wideCw}
@@ -203,10 +211,10 @@ export function MoveControls({
                   disabled={disabled}
                   onClick={() => onMove(wideCcw)}
                   title={`Xoay 2 lớp ${wideCcw} ngược chiều (Giữ W + Shift + ${face})`}
-                  className={`flex min-w-0 items-center justify-center rounded-md border px-1 py-1 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:opacity-45 ${
+                  className={`flex min-h-[36px] min-w-0 items-center justify-center rounded-md border px-1 py-1 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:opacity-45 ${
                     activeMove === wideCcw
-                      ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-                      : 'border-slate-700/80 bg-slate-900 text-slate-200 hover:border-amber-500/60 hover:bg-slate-800'
+                      ? 'border-amber-600 bg-amber-600 text-white'
+                      : 'border-[#DFD6C7] bg-white text-stone-800 hover:border-amber-500/60 hover:bg-amber-50'
                   }`}
                 >
                   {wideCcw}
@@ -217,10 +225,10 @@ export function MoveControls({
                   disabled={disabled}
                   onClick={() => onMove(wideDbl)}
                   title={`Xoay 2 lớp ${wideDbl} 180°`}
-                  className={`flex min-w-0 items-center justify-center rounded-md border px-1 py-1 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:opacity-45 ${
+                  className={`flex min-h-[36px] min-w-0 items-center justify-center rounded-md border px-1 py-1 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:opacity-45 ${
                     activeMove === wideDbl
-                      ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
-                      : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:border-cyan-500/60 hover:bg-slate-800'
+                      ? 'border-stone-700 bg-stone-800 text-white'
+                      : 'border-[#DFD6C7] bg-white text-stone-700 hover:border-stone-400 hover:bg-[#F5EFE6]'
                   }`}
                 >
                   {wideDbl}

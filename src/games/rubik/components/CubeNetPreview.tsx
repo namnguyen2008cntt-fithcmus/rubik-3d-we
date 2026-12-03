@@ -47,12 +47,12 @@ function FaceGrid({
   const cellSize = getCellSizeClass(size, interactive)
   const gridCols = getGridColsClass(size)
 
+  // Giữ khung viền nhựa đen stone-900 quanh các ô màu để màu Trắng luôn nổi bật rõ nét trên nền trang sáng
   return (
     <div
-      className={`relative grid ${gridCols} gap-[2px] rounded-md bg-slate-950 p-[3px] ring-1 ring-slate-800`}
+      className={`relative grid ${gridCols} gap-[2px] rounded-md bg-stone-900 p-[3px] shadow-2xs ring-1 ring-stone-400/50`}
     >
       {stickers.map((color, idx) => {
-        // Chỉ khối lẻ 3x3 mới có viên tâm cố định ở chính giữa (idx === 4)
         const isLockedCenter = size === 3 && idx === 4
         const showFaceBadge =
           (size === 3 && idx === 4) ||
@@ -67,7 +67,7 @@ function FaceGrid({
               style={{ backgroundColor: STICKER_HEX[color] }}
             >
               {showFaceBadge && (
-                <span className="text-[7px] leading-none font-extrabold text-slate-950/75 select-none">
+                <span className="text-[7px] leading-none font-extrabold text-stone-900/80 select-none">
                   {face}
                 </span>
               )}
@@ -87,13 +87,13 @@ function FaceGrid({
             }
             className={`flex ${cellSize} items-center justify-center rounded-[2px] transition ${
               isLockedCenter
-                ? 'cursor-not-allowed opacity-95 ring-1 ring-slate-950/60'
-                : 'cursor-pointer hover:scale-110 hover:ring-2 hover:ring-white active:scale-95'
+                ? 'cursor-not-allowed opacity-95 ring-1 ring-stone-900/60'
+                : 'cursor-pointer hover:scale-110 hover:ring-2 hover:ring-amber-400 active:scale-95'
             }`}
             style={{ backgroundColor: STICKER_HEX[color] }}
           >
             {isLockedCenter && (
-              <span className="flex items-center justify-center text-[9px] leading-none font-black text-slate-950/80 select-none">
+              <span className="flex items-center justify-center text-[9px] leading-none font-black text-stone-900/85 select-none">
                 {face}
               </span>
             )}
@@ -120,18 +120,18 @@ export function CubeNetPreview({
 
   return (
     <div
-      className={`flex min-w-0 flex-col gap-3 rounded-2xl border p-3.5 backdrop-blur-md transition ${
+      className={`flex min-w-0 flex-col gap-3 rounded-2xl border p-3.5 shadow-xs transition ${
         isPaintMode
-          ? 'border-fuchsia-500/50 bg-slate-900/80'
-          : 'border-slate-800/80 bg-slate-900/60'
+          ? 'border-amber-400 bg-[#FFFDF9] ring-1 ring-amber-400/25'
+          : 'border-[#E6DFD3] bg-[#FFFDF9]'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-200 uppercase">
+        <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-stone-800 uppercase">
           {isPaintMode ? (
-            <Paintbrush className="h-3.5 w-3.5 shrink-0 text-fuchsia-400" />
+            <Paintbrush className="h-3.5 w-3.5 shrink-0 text-amber-600" />
           ) : (
-            <Grid3x3 className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+            <Grid3x3 className="h-3.5 w-3.5 shrink-0 text-teal-600" />
           )}
           <span>
             {isPaintMode
@@ -144,13 +144,13 @@ export function CubeNetPreview({
           <button
             type="button"
             onClick={onFillSolved}
-            className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/90 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-cyan-500/60 hover:text-cyan-300"
+            className="flex items-center gap-1 rounded-lg border border-[#E6DFD3] bg-[#F5EFE6] px-2 py-1 text-[11px] font-bold text-stone-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800"
           >
             <RotateCcw className="h-3 w-3" />
             <span>Đặt màu chuẩn</span>
           </button>
         ) : (
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[11px] font-medium text-stone-500">
             6 mặt × {expectedPerColor} ô
           </span>
         )}
@@ -168,22 +168,22 @@ export function CubeNetPreview({
                   key={color}
                   type="button"
                   onClick={() => onSelectColor?.(color)}
-                  className={`flex min-w-0 items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-semibold transition active:scale-95 ${
+                  className={`flex min-w-0 items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-bold transition active:scale-95 ${
                     isSelected
-                      ? 'border-fuchsia-400 bg-fuchsia-500/20 text-white shadow-sm shadow-fuchsia-500/25 ring-1 ring-fuchsia-400/50'
-                      : 'border-slate-800 bg-slate-950/80 text-slate-300 hover:border-slate-700'
+                      ? 'border-amber-500 bg-amber-50 text-stone-900 shadow-2xs ring-1 ring-amber-400/50'
+                      : 'border-[#E6DFD3] bg-[#FAF6EE] text-stone-700 hover:border-[#D5C9B6]'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span
-                      className="h-3.5 w-3.5 shrink-0 rounded-sm ring-1 ring-black/30"
+                      className="h-3.5 w-3.5 shrink-0 rounded-sm ring-1 ring-stone-700/60"
                       style={{ backgroundColor: STICKER_HEX[color] }}
                     />
                     <span className="truncate">{COLOR_VIETNAMESE_NAME[color]}</span>
                   </span>
                   <span
-                    className={`shrink-0 font-mono text-[10px] font-bold ${
-                      isCountOk ? 'text-emerald-400' : 'text-rose-400'
+                    className={`shrink-0 font-mono text-[10px] font-extrabold ${
+                      isCountOk ? 'text-teal-700' : 'text-rose-600'
                     }`}
                   >
                     {count}/{expectedPerColor}
@@ -193,15 +193,15 @@ export function CubeNetPreview({
             })}
           </div>
 
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+          <div className="flex items-center gap-1.5 text-[11px] text-stone-600">
             {size === 3 ? (
               <>
-                <Lock className="h-3 w-3 shrink-0 text-slate-500" />
+                <Lock className="h-3 w-3 shrink-0 text-stone-500" />
                 <span>Khối 3×3: 6 viên tâm cố định chuẩn quốc tế.</span>
               </>
             ) : (
               <>
-                <Info className="h-3 w-3 shrink-0 text-cyan-400" />
+                <Info className="h-3 w-3 shrink-0 text-teal-600" />
                 <span>
                   Khối {size}×{size}: Toàn bộ {totalStickers} ô đều có thể tô tự do (mỗi màu đủ {expectedPerColor} ô).
                 </span>
@@ -211,8 +211,8 @@ export function CubeNetPreview({
         </div>
       )}
 
-      {/* Sơ đồ trải phẳng 6 mặt co giãn động theo N (2x2, 3x3, 4x4) */}
-      <div className="flex justify-center overflow-x-auto py-1">
+      {/* Sơ đồ trải phẳng 6 mặt trên nền be cát dịu */}
+      <div className="flex justify-center overflow-x-auto rounded-xl border border-[#EFE8DC] bg-[#F5EFE6]/75 py-2.5">
         <div className="grid grid-cols-4 gap-1.5">
           <div />
           <FaceGrid
@@ -268,7 +268,7 @@ export function CubeNetPreview({
       </div>
 
       {isPaintMode && centerWarning && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
           {centerWarning}
         </div>
       )}
@@ -277,24 +277,24 @@ export function CubeNetPreview({
         <div
           className={`rounded-xl border px-3 py-2.5 text-xs ${
             validation.valid
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-              : 'border-rose-500/45 bg-rose-500/10 text-rose-200'
+              ? 'border-teal-300 bg-teal-50 text-teal-900'
+              : 'border-rose-300 bg-rose-50 text-rose-900'
           }`}
         >
           {validation.valid ? (
-            <div className="flex items-center gap-2 font-medium">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <div className="flex items-center gap-2 font-bold">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600" />
               <span>
-                Trạng thái {size}×{size} hợp lệ 100% — sẵn sàng bấm &ldquo;Giải Rubik&rdquo; bên dưới!
+                Trạng thái {size}×{size} hợp lệ 100% — sẵn sàng bấm &ldquo;Giải Rubik&rdquo;!
               </span>
             </div>
           ) : (
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-1.5 font-semibold text-rose-300">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+              <div className="flex items-center gap-1.5 font-bold text-rose-800">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
                 <span>Phát hiện lỗi trạng thái Rubik {size}×{size}:</span>
               </div>
-              <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-rose-200/95">
+              <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-rose-800">
                 {validation.errors.map((err, i) => (
                   <li key={i}>{err}</li>
                 ))}

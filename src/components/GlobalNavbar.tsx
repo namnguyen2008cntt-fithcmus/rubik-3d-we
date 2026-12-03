@@ -1,6 +1,8 @@
-import { Gamepad2, LayoutGrid, LogOut, Sparkles, Trophy } from 'lucide-react'
+import { Gamepad2, LayoutGrid, LogOut, Music, Sparkles, Trophy } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/useAuth'
+import { bgmManager } from '../lib/bgm'
 
 function GoogleIcon() {
   return (
@@ -28,42 +30,50 @@ function GoogleIcon() {
 export function GlobalNavbar() {
   const location = useLocation()
   const { user, profile, isLoading, isConfigured, signInWithGoogle, signOut } = useAuth()
+  const [isBgmPlaying, setIsBgmPlaying] = useState<boolean>(() => bgmManager.isPlaying())
+
+  useEffect(() => {
+    return bgmManager.subscribe(setIsBgmPlaying)
+  }, [])
 
   const isStoreActive =
     location.pathname === '/' || location.pathname.startsWith('/games/')
   const isLeaderboardActive = location.pathname.startsWith('/leaderboard')
+  const isMyProfileActive = Boolean(
+    user && location.pathname === `/profile/${user.id}`,
+  )
 
   const initialLetter = (profile?.displayName ?? 'U').trim().charAt(0).toUpperCase()
 
   return (
-    <header className="sticky top-0 z-50 h-16 w-full border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-xl">
-      <div className="mx-auto flex h-full max-w-[1500px] items-center justify-between gap-3 px-4 sm:px-6">
-        {/* Cụm Trái: Logo Arcade Game Hub + Menu điều hướng */}
-        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
+    <header className="sticky top-0 z-50 h-16 w-full border-b border-[#E6DFD3] bg-[#FFFDF9]/95 shadow-xs backdrop-blur-md">
+      <div className="mx-auto flex h-full max-w-[1500px] min-w-0 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
+        {/* Cụm Trái: Logo GamehubChildren + Menu điều hướng */}
+        <div className="flex min-w-0 items-center gap-2 sm:gap-5">
           <Link
             to="/"
-            className="group flex shrink-0 items-center gap-2.5 rounded-xl focus:outline-none"
+            className="group flex shrink-0 items-center gap-2 rounded-xl focus:outline-none sm:gap-2.5"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 via-blue-600 to-violet-600 shadow-lg shadow-cyan-500/25 transition group-hover:scale-105">
-              <Gamepad2 className="h-5 w-5 text-white" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-teal-600 shadow-sm shadow-amber-600/20 transition group-hover:scale-105 sm:h-9 sm:w-9">
+              <Gamepad2 className="h-4 w-4 text-white sm:h-5 sm:w-5" />
             </div>
-            <div className="flex flex-col">
-              <span className="bg-gradient-to-r from-white via-cyan-100 to-cyan-300 bg-clip-text text-sm font-black tracking-tight text-transparent sm:text-base">
-                Arcade Game Hub
+            <div className="hidden flex-col min-[430px]:flex">
+              <span className="text-xs font-black tracking-tight text-stone-800 sm:text-base">
+                Gamehub<span className="text-amber-600">Children</span>
               </span>
-              <span className="hidden text-[10px] font-medium text-slate-400 sm:block">
-                3D Speed &amp; Brain Arena
+              <span className="hidden text-[10px] font-medium text-stone-500 md:block">
+                Vui Học Tư Duy &amp; Tốc Độ
               </span>
             </div>
           </Link>
 
-          <nav className="flex items-center gap-1 rounded-xl border border-slate-800/90 bg-slate-900/75 p-1">
+          <nav className="flex min-w-0 items-center gap-1 rounded-xl border border-[#E6DFD3] bg-[#F5EFE6] p-1">
             <Link
               to="/"
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition sm:px-3 ${
+              className={`flex min-h-[34px] items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold whitespace-nowrap transition sm:gap-1.5 sm:px-3 sm:text-xs ${
                 isStoreActive
-                  ? 'bg-slate-800 text-cyan-300 shadow-sm ring-1 ring-cyan-500/40'
-                  : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+                  ? 'bg-white text-amber-700 shadow-xs ring-1 ring-amber-500/30'
+                  : 'text-stone-600 hover:bg-white/70 hover:text-stone-800'
               }`}
             >
               <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
@@ -72,73 +82,110 @@ export function GlobalNavbar() {
 
             <Link
               to="/leaderboard"
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition sm:px-3 ${
+              className={`flex min-h-[34px] items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold whitespace-nowrap transition sm:gap-1.5 sm:px-3 sm:text-xs ${
                 isLeaderboardActive
-                  ? 'bg-slate-800 text-amber-300 shadow-sm ring-1 ring-amber-500/40'
-                  : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+                  ? 'bg-white text-teal-700 shadow-xs ring-1 ring-teal-500/30'
+                  : 'text-stone-600 hover:bg-white/70 hover:text-stone-800'
               }`}
             >
               <Trophy className="h-3.5 w-3.5 shrink-0" />
-              <span>Bảng xếp hạng</span>
+              <span className="sm:hidden">Xếp hạng</span>
+              <span className="hidden sm:inline">Bảng xếp hạng</span>
             </Link>
           </nav>
         </div>
 
-        {/* Cụm Phải: Tài khoản Google + Huy hiệu Level & Thanh tiến độ XP */}
-        <div className="flex shrink-0 items-center gap-2.5">
+        {/* Cụm Phải: Nhạc nền BGM toàn trang + Tài khoản Google / Hồ sơ cá nhân */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Nút Bật/Tắt Nhạc nền thư giãn (độc lập với SFX của Rubik) */}
+          <button
+            type="button"
+            onClick={() => bgmManager.toggle()}
+            title={
+              isBgmPlaying
+                ? 'Tắt nhạc nền thư giãn'
+                : 'Bật nhạc nền hộp nhạc thư giãn toàn trang'
+            }
+            aria-label={isBgmPlaying ? 'Tắt nhạc nền' : 'Bật nhạc nền'}
+            className={`flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition active:scale-95 ${
+              isBgmPlaying
+                ? 'border-teal-400 bg-teal-50 text-teal-800 shadow-2xs'
+                : 'border-[#E6DFD3] bg-[#F5EFE6] text-stone-600 hover:border-amber-400 hover:bg-white hover:text-stone-800'
+            }`}
+          >
+            <Music
+              className={`h-3.5 w-3.5 shrink-0 ${
+                isBgmPlaying ? 'animate-bounce text-teal-600' : 'text-stone-500'
+              }`}
+            />
+            <span className="hidden xl:inline">
+              {isBgmPlaying ? 'Nhạc nền: Bật' : 'Nhạc nền'}
+            </span>
+          </button>
+
           {isLoading ? (
-            <div className="h-9 w-36 animate-pulse rounded-xl border border-slate-800 bg-slate-900/80" />
+            <div className="h-9 w-24 animate-pulse rounded-xl border border-[#E6DFD3] bg-[#F5EFE6] sm:w-36" />
           ) : user && profile ? (
-            <div className="flex items-center gap-2 sm:gap-3">
-              {/* Huy hiệu Level & Thanh tiến độ XP */}
-              <div
-                title={`Tổng tích lũy: ${profile.xp} XP (Tiến độ cấp hiện tại: ${profile.xpIntoLevel}/${profile.xpNeededForNextLevel} XP)`}
-                className="flex flex-col gap-1 rounded-xl border border-slate-800 bg-slate-900/85 px-2.5 py-1.5"
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              {/* Huy hiệu Level & Thanh tiến độ XP (bấm mở hồ sơ cá nhân) */}
+              <Link
+                to={`/profile/${user.id}`}
+                title="Xem trang cá nhân & thành tích của bạn"
+                className="hidden flex-col gap-1 rounded-xl border border-[#E6DFD3] bg-[#F5EFE6]/80 px-2.5 py-1.5 transition hover:border-amber-400 hover:bg-amber-50/50 sm:flex"
               >
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1 font-extrabold text-amber-300">
-                    <Sparkles className="h-3 w-3 text-amber-400" />
+                  <span className="inline-flex items-center gap-0.5 font-extrabold text-amber-700">
+                    <Sparkles className="h-3 w-3 text-amber-600" />
                     Lv.{profile.level}
                   </span>
-                  <span className="font-mono text-[10px] font-semibold text-cyan-300">
+                  <span className="font-mono text-[10px] font-bold text-teal-700">
                     {profile.xp} XP
                   </span>
                 </div>
-                <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-800 sm:w-28">
+                <div className="h-1.5 w-24 overflow-hidden rounded-full bg-[#E5DDD0]">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-500"
+                    className="h-full rounded-full bg-gradient-to-r from-amber-500 to-teal-600 transition-all duration-500"
                     style={{ width: `${profile.currentLevelProgressPct}%` }}
                   />
                 </div>
-              </div>
+              </Link>
 
-              {/* Avatar & Tên người chơi */}
-              <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/75 py-1 pr-2.5 pl-1.5">
+              {/* Avatar & Tên người chơi -> bấm mở Trang cá nhân `/profile/:userId` */}
+              <Link
+                to={`/profile/${user.id}`}
+                title="Mở trang hồ sơ cá nhân của bạn"
+                className={`flex items-center gap-2 rounded-xl border p-1 shadow-2xs transition md:py-1 md:pr-2.5 md:pl-1.5 ${
+                  isMyProfileActive
+                    ? 'border-amber-500 bg-amber-50/80 ring-1 ring-amber-400/40'
+                    : 'border-[#E6DFD3] bg-white hover:border-amber-400 hover:bg-[#FFF9F0]'
+                }`}
+              >
                 {profile.avatarUrl ? (
                   <img
                     src={profile.avatarUrl}
                     alt={profile.displayName}
                     referrerPolicy="no-referrer"
-                    className="h-7 w-7 rounded-lg object-cover ring-1 ring-cyan-500/40"
+                    className="h-7 w-7 rounded-lg object-cover ring-1 ring-amber-500/30"
                   />
                 ) : (
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 text-xs font-black text-white">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-amber-500 to-teal-600 text-xs font-black text-white">
                     {initialLetter}
                   </div>
                 )}
-                <span className="hidden max-w-[120px] truncate text-xs font-semibold text-slate-200 md:inline">
+                <span className="hidden max-w-[115px] truncate text-xs font-bold text-stone-800 md:inline">
                   {profile.displayName}
                 </span>
-              </div>
+              </Link>
 
               <button
                 type="button"
                 onClick={() => void signOut()}
                 title="Đăng xuất tài khoản"
-                className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900/85 px-2.5 py-2 text-xs font-semibold text-slate-300 transition hover:border-rose-500/50 hover:bg-slate-800 hover:text-rose-300 active:scale-95"
+                aria-label="Đăng xuất"
+                className="flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E6DFD3] bg-white px-2.5 py-2 text-xs font-semibold text-stone-600 shadow-2xs transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 active:scale-95"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Đăng xuất</span>
+                <span className="hidden lg:inline">Đăng xuất</span>
               </button>
             </div>
           ) : (
@@ -151,10 +198,11 @@ export function GlobalNavbar() {
                   ? 'Đăng nhập bằng tài khoản Google để lưu kỷ lục & tích lũy XP'
                   : 'Chưa cấu hình khóa VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY'
               }
-              className="flex items-center gap-2 rounded-xl border border-slate-700/90 bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:border-cyan-500/60 hover:bg-slate-800 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+              className="flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-stone-800 shadow-xs transition hover:border-amber-400 hover:bg-[#FFF9F0] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm"
             >
               <GoogleIcon />
-              <span>Đăng nhập Google</span>
+              <span className="sm:hidden">Đăng nhập</span>
+              <span className="hidden sm:inline">Đăng nhập Google</span>
             </button>
           )}
         </div>

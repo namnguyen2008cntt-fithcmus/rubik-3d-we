@@ -1,8 +1,8 @@
-# RULES.md — Quy chuẩn kỹ thuật dự án Rubik 3D Web
+# RULES.md — Quy chuẩn kỹ thuật dự án GamehubChildren (Rubik 3D Master)
 
 ## 1. Công nghệ & Giao diện
 - **Stack bắt buộc**: TypeScript, React, Vite, Tailwind CSS.
-- **Giao diện**: Dark Mode làm chủ đạo với nền `slate-950` (`#020617`), tương phản rõ ràng, hiện đại.
+- **Giao diện**: Tone màu Trắng Be ấm áp (Warm White & Beige Light Mode) với nền tổng thể `#FAF7F2`, thẻ nội dung `#FFFDF9` / `white`, viền `#E6DFD3`, chữ `stone-800` / `stone-600`, điểm nhấn `amber-600` & `teal-600` thân thiện và dễ nhìn.
 - **3D Engine**: Three.js (`three` + `@types/three`) và icon từ `lucide-react`.
 
 ## 2. Kiến trúc thư mục

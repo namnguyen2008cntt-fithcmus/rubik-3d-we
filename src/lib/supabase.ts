@@ -27,9 +27,12 @@ export interface PlayerProfile {
   avatarUrl: string | null
   level: number
   xp: number
+  rubikWins: number
+  caroWins: number
   currentLevelProgressPct: number
   xpIntoLevel: number
   xpNeededForNextLevel: number
+  createdAt: string | null
 }
 
 export interface SubmitScoreReward {
@@ -48,6 +51,7 @@ export interface RubikLeaderboardEntry {
   displayName: string
   avatarUrl: string | null
   level: number
+  rubikWins: number
   timeMs: number
   moveCount: number | null
   scramble: string | null
@@ -60,6 +64,26 @@ export interface XpLeaderboardEntry {
   avatarUrl: string | null
   level: number
   xp: number
+  rubikWins: number
+  caroWins: number
+}
+
+export interface RubikRankLeaderboardEntry {
+  userId: string
+  displayName: string
+  avatarUrl: string | null
+  level: number
+  xp: number
+  rubikWins: number
+}
+
+export interface CaroRankLeaderboardEntry {
+  userId: string
+  displayName: string
+  avatarUrl: string | null
+  level: number
+  xp: number
+  caroWins: number
 }
 
 export const RUBIK_BASE_XP: Record<CubeSize, number> = {
@@ -150,15 +174,30 @@ export function normalizeProfileRow(
 
   const prog = computeLevelProgress(xp, Number.isFinite(rawDbLevel) ? rawDbLevel : null)
 
+  const createdAt =
+    (row?.created_at as string | undefined) ||
+    (row?.inserted_at as string | undefined) ||
+    fallbackUser?.created_at ||
+    null
+
+  const rawWins = Number(row?.rubik_wins ?? 0)
+  const rubikWins = Number.isFinite(rawWins) ? Math.max(0, Math.floor(rawWins)) : 0
+
+  const rawCaroWins = Number(row?.caro_wins ?? 0)
+  const caroWins = Number.isFinite(rawCaroWins) ? Math.max(0, Math.floor(rawCaroWins)) : 0
+
   return {
     id,
     displayName: rawName,
     avatarUrl: rawAvatar,
     level: prog.level,
     xp,
+    rubikWins,
+    caroWins,
     currentLevelProgressPct: prog.progressPct,
     xpIntoLevel: prog.xpIntoLevel,
     xpNeededForNextLevel: prog.xpNeededForNextLevel,
+    createdAt,
   }
 }
 
@@ -339,6 +378,7 @@ export async function fetchRubikLeaderboard(
       displayName: prof?.displayName ?? 'Người chơi ẩn danh',
       avatarUrl: prof?.avatarUrl ?? null,
       level: prof?.level ?? 1,
+      rubikWins: prof?.rubikWins ?? 0,
       timeMs: Number(row.score_value ?? row.time_ms ?? 0),
       moveCount: Number.isFinite(moveCount) ? moveCount : null,
       scramble: typeof meta.scramble === 'string' ? meta.scramble : null,
@@ -368,5 +408,510 @@ export async function fetchTopXpLeaderboard(): Promise<XpLeaderboardEntry[]> {
     avatarUrl: p.avatarUrl,
     level: p.level,
     xp: p.xp,
+    rubikWins: p.rubikWins,
+    caroWins: p.caroWins,
   }))
+}
+
+/**
+ * Cộng thưởng XP (+20 XP mức Dễ, +40 XP mức Khó) và lưu lịch sử khi người chơi thắng trận BO3 Cờ Caro với Máy
+ */
+export async function submitCaroAiMatchScore(params: {
+  user: User
+  prevProfile: PlayerProfile | null
+  difficulty: 'easy' | 'hard'
+  playerScore: number
+  aiScore: number
+  totalMoves: number
+  durationMs: number
+}): Promise<{ xpEarned: number; leveledUp: boolean; updatedProfile: PlayerProfile } | null> {
+  if (!supabase) return null
+
+  const baseXp = params.difficulty === 'hard' ? 40 : 20
+  const modeLabel = params.difficulty === 'hard' ? 'ai_hard' : 'ai_easy'
+
+  const { error } = await supabase.rpc('submit_score', {
+    p_game_id: 'caro',
+    p_mode: modeLabel,
+    p_score_value: Math.max(1000, Math.round(params.durationMs)),
+    p_sort_order: 'asc',
+    p_base_xp: baseXp,
+    p_metadata: {
+      difficulty: params.difficulty,
+      bo3_score: `${params.playerScore}-${params.aiScore}`,
+      move_count: params.totalMoves,
+    },
+  })
+
+  if (error) {
+    console.warn('[Supabase submit_score caro error]:', error.message)
+    return null
+  }
+
+  const updatedProfile = await fetchPlayerProfile(params.user)
+  const prevLevel = params.prevProfile?.level ?? 1
+
+  return {
+    xpEarned: baseXp,
+    leveledUp: updatedProfile.level > prevLevel,
+    updatedProfile,
+  }
+}
+
+/**
+ * Lấy Top 20 Kỳ thủ Cờ Caro có số trận thắng (`caro_wins`) cao nhất từ bảng `profiles`
+ */
+export async function fetchCaroRankLeaderboard(): Promise<CaroRankLeaderboardEntry[]> {
+  if (!supabase) return []
+
+  const { data, error } = await supabase.from('profiles').select('*').limit(100)
+  if (error || !data) return []
+
+  const normalized = (data as Array<Record<string, unknown>>).map((row) =>
+    normalizeProfileRow(row, null),
+  )
+
+  normalized.sort((a, b) => {
+    if (b.caroWins !== a.caroWins) return b.caroWins - a.caroWins
+    return b.xp - a.xp
+  })
+
+  return normalized.slice(0, 20).map((p) => ({
+    userId: p.id,
+    displayName: p.displayName,
+    avatarUrl: p.avatarUrl,
+    level: p.level,
+    xp: p.xp,
+    caroWins: p.caroWins,
+  }))
+}
+
+/**
+ * Lấy Top 20 Tuyển thủ Đấu Online 1v1 có số trận thắng (`rubik_wins`) cao nhất từ bảng `profiles`
+ */
+export async function fetchRubikRankLeaderboard(): Promise<RubikRankLeaderboardEntry[]> {
+  if (!supabase) return []
+
+  const { data, error } = await supabase.from('profiles').select('*').limit(100)
+  if (error || !data) return []
+
+  const normalized = (data as Array<Record<string, unknown>>).map((row) =>
+    normalizeProfileRow(row, null),
+  )
+
+  normalized.sort((a, b) => {
+    if (b.rubikWins !== a.rubikWins) return b.rubikWins - a.rubikWins
+    return b.xp - a.xp
+  })
+
+  return normalized.slice(0, 20).map((p) => ({
+    userId: p.id,
+    displayName: p.displayName,
+    avatarUrl: p.avatarUrl,
+    level: p.level,
+    xp: p.xp,
+    rubikWins: p.rubikWins,
+  }))
+}
+
+export interface ModeServerRanking {
+  cubeSize: CubeSize
+  rank: number | null
+  totalPlayers: number
+  pbTimeMs: number | null
+  isServerRecordHolder: boolean
+}
+
+export interface PlayerRecentMatch {
+  id: string
+  gameId: string
+  gameLabel: string
+  modeLabel: string
+  timeMs: number
+  moveCount: number | null
+  isPb: boolean
+  isSr: boolean
+  createdAt: string
+}
+
+export interface PlayerAchievementItem {
+  id: string
+  title: string
+  description: string
+  unlocked: boolean
+  iconKey: 'rocket' | 'cube2' | 'cube3' | 'cube4' | 'flame' | 'crown' | 'star' | 'trophy'
+}
+
+export interface FullUserProfileBundle {
+  profile: PlayerProfile
+  xpRank: number | null
+  totalServerPlayers: number
+  rubikRankings: Record<CubeSize, ModeServerRanking>
+  achievements: PlayerAchievementItem[]
+  recentMatches: PlayerRecentMatch[]
+  totalGamesPlayed: number
+}
+
+function parseRubikSizeFromMode(rawMode: unknown): CubeSize | null {
+  const str = String(rawMode ?? '').trim().toLowerCase()
+  if (str === '2x2' || str === '2') return 2
+  if (str === '3x3' || str === '3') return 3
+  if (str === '4x4' || str === '4') return 4
+  return null
+}
+
+/**
+ * Tải trọn bộ dữ liệu Trang Cá Nhân Người Chơi (`/profile/:userId`):
+ * - Thông tin cá nhân, Level, XP, Ngày tham gia
+ * - Thứ hạng Tổng XP trên toàn Server & Thứ hạng từng chế độ Rubik (2x2, 3x3, 4x4) kèm PB
+ * - Tự động đánh giá 8 Cột Mốc Thành Tích (Achievements) từ dữ liệu thật
+ * - Lịch sử 10 ván đấu gần nhất kèm nhãn PB / SR
+ */
+export async function fetchFullUserProfileBundle(
+  targetUserId: string,
+  fallbackUser?: User | null,
+): Promise<FullUserProfileBundle | null> {
+  if (!targetUserId) return null
+
+  if (!supabase) {
+    if (fallbackUser && fallbackUser.id === targetUserId) {
+      const guestProf = normalizeProfileRow(null, fallbackUser)
+      return {
+        profile: guestProf,
+        xpRank: 1,
+        totalServerPlayers: 1,
+        rubikRankings: {
+          2: { cubeSize: 2, rank: null, totalPlayers: 0, pbTimeMs: null, isServerRecordHolder: false },
+          3: { cubeSize: 3, rank: null, totalPlayers: 0, pbTimeMs: null, isServerRecordHolder: false },
+          4: { cubeSize: 4, rank: null, totalPlayers: 0, pbTimeMs: null, isServerRecordHolder: false },
+        },
+        achievements: buildAchievements({
+          totalGames: 0,
+          solved2: false,
+          solved3: false,
+          solved4: false,
+          everPb: false,
+          everSr: false,
+          level: guestProf.level,
+        }),
+        recentMatches: [],
+        totalGamesPlayed: 0,
+      }
+    }
+    return null
+  }
+
+  // Chạy song song 4 truy vấn gọn nhẹ từ profiles, game_scores và xp_logs
+  const [allProfilesRes, allRubikScoresRes, userScoresRes, userXpLogsRes] = await Promise.all([
+    supabase.from('profiles').select('*').limit(1000),
+    supabase
+      .from('game_scores')
+      .select('*')
+      .eq('game_id', 'rubik')
+      .order('score_value', { ascending: true })
+      .limit(2000),
+    supabase
+      .from('game_scores')
+      .select('*')
+      .eq('user_id', targetUserId)
+      .order('created_at', { ascending: false })
+      .limit(200),
+    supabase.from('xp_logs').select('*').eq('user_id', targetUserId).limit(200),
+  ])
+
+  const allProfileRows = (allProfilesRes.data ?? []) as Array<Record<string, unknown>>
+  const normalizedProfiles = allProfileRows.map((r) => normalizeProfileRow(r, null))
+  normalizedProfiles.sort((a, b) => b.xp - a.xp)
+
+  let targetProfile = normalizedProfiles.find((p) => p.id === targetUserId) ?? null
+  if (!targetProfile) {
+    // Thử truy vấn đơn lẻ hoặc fallback nếu tài khoản mới tạo chưa kịp đồng bộ
+    const { data: singleProf } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', targetUserId)
+      .maybeSingle()
+
+    if (singleProf) {
+      targetProfile = normalizeProfileRow(
+        singleProf as Record<string, unknown>,
+        fallbackUser?.id === targetUserId ? fallbackUser : null,
+      )
+    } else if (fallbackUser && fallbackUser.id === targetUserId) {
+      targetProfile = normalizeProfileRow(null, fallbackUser)
+    } else {
+      return null
+    }
+  }
+
+  const totalServerPlayers = Math.max(
+    normalizedProfiles.length,
+    targetProfile ? 1 : 0,
+  )
+  const foundXpIdx = normalizedProfiles.findIndex((p) => p.id === targetUserId)
+  const xpRank = foundXpIdx >= 0 ? foundXpIdx + 1 : totalServerPlayers
+
+  // Tính thứ hạng thực tế trên Server cho từng chế độ Rubik 2x2, 3x3, 4x4
+  const rubikBestByMode: Record<CubeSize, Map<string, number>> = {
+    2: new Map(),
+    3: new Map(),
+    4: new Map(),
+  }
+
+  const allRubikRows = (allRubikScoresRes.data ?? []) as Array<Record<string, unknown>>
+  for (const row of allRubikRows) {
+    const uid = String(row.user_id ?? '')
+    const sz = parseRubikSizeFromMode(row.mode)
+    const val = Number(row.score_value ?? row.time_ms ?? NaN)
+    if (!uid || !sz || !Number.isFinite(val) || val <= 0) continue
+
+    const map = rubikBestByMode[sz]
+    const prev = map.get(uid)
+    if (prev === undefined || val < prev) {
+      map.set(uid, val)
+    }
+  }
+
+  const computeModeRanking = (sz: CubeSize): ModeServerRanking => {
+    const entries = Array.from(rubikBestByMode[sz].entries()).sort((a, b) => a[1] - b[1])
+    const idx = entries.findIndex(([uid]) => uid === targetUserId)
+    const pb = idx >= 0 ? entries[idx][1] : null
+    return {
+      cubeSize: sz,
+      rank: idx >= 0 ? idx + 1 : null,
+      totalPlayers: entries.length,
+      pbTimeMs: pb,
+      isServerRecordHolder: idx === 0 && entries.length > 0,
+    }
+  }
+
+  const rubikRankings: Record<CubeSize, ModeServerRanking> = {
+    2: computeModeRanking(2),
+    3: computeModeRanking(3),
+    4: computeModeRanking(4),
+  }
+
+  // Phân tích lịch sử ván đấu của người chơi để gắn cờ PB / SR chính xác
+  const rawUserScores = (userScoresRes.data ?? []) as Array<Record<string, unknown>>
+  const totalGamesPlayed = rawUserScores.length
+
+  // Duyệt theo thứ tự thời gian tăng dần (cũ -> mới) để xác định ván nào lập kỷ lục PB
+  const chronological = [...rawUserScores].reverse()
+  const runningBestByModeKey = new Map<string, number>()
+  const pbRowIds = new Set<string>()
+  const srRowIds = new Set<string>()
+
+  for (let i = 0; i < chronological.length; i++) {
+    const row = chronological[i]
+    const rowKey = String(row.id ?? `idx-${i}`)
+    const gameId = String(row.game_id ?? 'rubik')
+    const sz = parseRubikSizeFromMode(row.mode)
+    const modeKey = sz ? `${gameId}:${sz}` : `${gameId}:${String(row.mode ?? '')}`
+    const val = Number(row.score_value ?? row.time_ms ?? NaN)
+    const meta =
+      row.metadata && typeof row.metadata === 'object'
+        ? (row.metadata as Record<string, unknown>)
+        : {}
+
+    const explicitPb = Boolean(
+      row.is_pb ?? row.is_new_pb ?? meta.is_pb ?? meta.is_new_pb,
+    )
+    const explicitSr = Boolean(
+      row.is_sr ??
+        row.is_new_sr ??
+        row.is_server_record ??
+        meta.is_sr ??
+        meta.is_new_sr ??
+        meta.is_server_record,
+    )
+
+    if (Number.isFinite(val) && val > 0) {
+      const prevBest = runningBestByModeKey.get(modeKey)
+      if (prevBest === undefined || val < prevBest) {
+        runningBestByModeKey.set(modeKey, val)
+        pbRowIds.add(rowKey)
+      }
+      // Nếu thành tích ván này đúng bằng Kỷ lục Server #1 hiện tại của chế độ đó
+      if (
+        sz &&
+        rubikRankings[sz].isServerRecordHolder &&
+        rubikRankings[sz].pbTimeMs === val
+      ) {
+        srRowIds.add(rowKey)
+      }
+    }
+
+    if (explicitPb) pbRowIds.add(rowKey)
+    if (explicitSr) srRowIds.add(rowKey)
+  }
+
+  // Kiểm tra thêm bảng `xp_logs` xem người chơi đã từng nhận thưởng PB (+50) hoặc SR (+250) trong quá khứ chưa
+  const xpLogRows = (userXpLogsRes.data ?? []) as Array<Record<string, unknown>>
+  let xpLogsHasPb = false
+  let xpLogsHasSr = false
+  for (const log of xpLogRows) {
+    const reasonStr = JSON.stringify(log).toLowerCase()
+    const amount = Number(log.xp_amount ?? log.amount ?? log.xp ?? 0)
+    if (
+      reasonStr.includes('server_record') ||
+      reasonStr.includes('"sr"') ||
+      reasonStr.includes('new_sr') ||
+      amount >= 250
+    ) {
+      xpLogsHasSr = true
+    }
+    if (
+      reasonStr.includes('personal_best') ||
+      reasonStr.includes('"pb"') ||
+      reasonStr.includes('new_pb') ||
+      (amount >= 65 && amount < 250)
+    ) {
+      xpLogsHasPb = true
+    }
+  }
+
+  const recentMatches: PlayerRecentMatch[] = rawUserScores.slice(0, 10).map((row, idx) => {
+    const rowKey = String(row.id ?? `recent-${idx}`)
+    const rawChronoIdx = chronological.indexOf(row)
+    const lookupKey = String(row.id ?? `idx-${rawChronoIdx}`)
+    const gameId = String(row.game_id ?? 'rubik')
+    const sz = parseRubikSizeFromMode(row.mode)
+    const rawModeStr = String(row.mode ?? 'Tiêu chuẩn')
+    const modeLabel = sz
+      ? `${sz}×${sz}`
+      : rawModeStr === 'ai_hard'
+        ? 'AI Khó (BO3)'
+        : rawModeStr === 'ai_easy'
+          ? 'AI Dễ (BO3)'
+          : rawModeStr
+    const meta =
+      row.metadata && typeof row.metadata === 'object'
+        ? (row.metadata as Record<string, unknown>)
+        : {}
+    const moveRaw = meta.move_count ?? meta.moveCount
+    const moveCount =
+      moveRaw !== undefined && moveRaw !== null && Number.isFinite(Number(moveRaw))
+        ? Number(moveRaw)
+        : null
+
+    return {
+      id: rowKey,
+      gameId,
+      gameLabel:
+        gameId === 'rubik'
+          ? 'Rubik 3D Master'
+          : gameId === 'caro'
+            ? 'Cờ Caro Đấu Trí'
+            : gameId,
+      modeLabel,
+      timeMs: Number(row.score_value ?? row.time_ms ?? 0),
+      moveCount,
+      isPb: gameId === 'rubik' && pbRowIds.has(lookupKey),
+      isSr: gameId === 'rubik' && srRowIds.has(lookupKey),
+      createdAt: String(row.created_at ?? ''),
+    }
+  })
+
+  const everPb =
+    pbRowIds.size > 0 ||
+    xpLogsHasPb ||
+    rubikRankings[2].pbTimeMs !== null ||
+    rubikRankings[3].pbTimeMs !== null ||
+    rubikRankings[4].pbTimeMs !== null
+
+  const everSr =
+    srRowIds.size > 0 ||
+    xpLogsHasSr ||
+    rubikRankings[2].isServerRecordHolder ||
+    rubikRankings[3].isServerRecordHolder ||
+    rubikRankings[4].isServerRecordHolder
+
+  const achievements = buildAchievements({
+    totalGames: totalGamesPlayed,
+    solved2: rubikRankings[2].pbTimeMs !== null,
+    solved3: rubikRankings[3].pbTimeMs !== null,
+    solved4: rubikRankings[4].pbTimeMs !== null,
+    everPb,
+    everSr,
+    level: targetProfile.level,
+  })
+
+  return {
+    profile: targetProfile,
+    xpRank,
+    totalServerPlayers,
+    rubikRankings,
+    achievements,
+    recentMatches,
+    totalGamesPlayed,
+  }
+}
+
+function buildAchievements(flags: {
+  totalGames: number
+  solved2: boolean
+  solved3: boolean
+  solved4: boolean
+  everPb: boolean
+  everSr: boolean
+  level: number
+}): PlayerAchievementItem[] {
+  return [
+    {
+      id: 'first-game',
+      title: 'Khởi đầu hành trình',
+      description: 'Hoàn thành ván game đầu tiên trên GamehubChildren.',
+      unlocked: flags.totalGames >= 1,
+      iconKey: 'rocket',
+    },
+    {
+      id: 'rubik-2x2',
+      title: 'Chinh phục 2×2',
+      description: 'Hoàn thành khối Rubik 2×2 trong chế độ Freeplay tính giờ.',
+      unlocked: flags.solved2,
+      iconKey: 'cube2',
+    },
+    {
+      id: 'rubik-3x3',
+      title: 'Bậc thầy 3×3',
+      description: 'Hoàn thành khối Rubik 3×3 chuẩn quốc tế trong chế độ Freeplay.',
+      unlocked: flags.solved3,
+      iconKey: 'cube3',
+    },
+    {
+      id: 'rubik-4x4',
+      title: 'Chinh phục 4×4',
+      description: 'Giải thành công khối Rubik 4×4 (vượt qua thử thách ghép tâm & Parity).',
+      unlocked: flags.solved4,
+      iconKey: 'cube4',
+    },
+    {
+      id: 'personal-best',
+      title: 'Vượt qua chính mình',
+      description: 'Thiết lập ít nhất 1 Kỷ lục cá nhân (PB) chính thức.',
+      unlocked: flags.everPb,
+      iconKey: 'flame',
+    },
+    {
+      id: 'server-champion',
+      title: 'Nhà vô địch Server',
+      description: 'Từng nắm giữ ngôi vị Top 1 Kỷ lục Server (SR).',
+      unlocked: flags.everSr,
+      iconKey: 'crown',
+    },
+    {
+      id: 'diligent-rookie',
+      title: 'Tân binh chăm chỉ',
+      description: 'Tích lũy kinh nghiệm đạt từ Level 3 trở lên.',
+      unlocked: flags.level >= 3,
+      iconKey: 'star',
+    },
+    {
+      id: 'gamehub-master',
+      title: 'Cao thủ GamehubChildren',
+      description: 'Chinh phục cột mốc đẳng cấp Level 5 trở lên.',
+      unlocked: flags.level >= 5,
+      iconKey: 'trophy',
+    },
+  ]
 }

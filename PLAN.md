@@ -1,4 +1,4 @@
-# PLAN.md — Lộ trình phát triển Rubik 3D Web (5 Sprint)
+# PLAN.md — Lộ trình phát triển GamehubChildren (5 Sprint)
 
 ## Sprint 1: Lõi 3x3 3D xoay mượt (MVP)
 - Khởi tạo dự án Vite + React + TypeScript + Tailwind CSS (Dark Mode `slate-950`).

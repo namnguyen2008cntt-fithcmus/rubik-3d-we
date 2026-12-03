@@ -1,32 +1,16 @@
-# React + TypeScript + Vite
+# GamehubChildren — Cổng Game Trí Tuệ & Rubik 3D Master
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+**GamehubChildren** là cổng game rèn luyện tư duy và phản xạ thân thiện dành cho trẻ em và mọi lứa tuổi, với tựa game chủ đạo **Rubik 3D Master** (`2×2`, `3×3`, `4×4`).
 
-Currently, two official plugins are available:
+## Tính năng nổi bật
+- **Rubik 3D Master (`2×2`, `3×3`, `4×4`)**: Mô phỏng 3D mượt mà với Three.js (`Quaternion` + `THREE.Group` + `Move Queue`), âm thanh cơ học Web Audio API.
+- **Chế độ Học tập & Giải từng bước**: Hỗ trợ tô màu nhập trạng thái bất kỳ trên sơ đồ 2D Net hoặc khối 3D, hướng dẫn giải trực quan (IDA*, CFOP, Kociemba, Reduction + Parity).
+- **Chế độ Freeplay Đua tốc độ chuẩn WCA**: Đồng hồ bấm giờ `00:00.00`, thống kê PB / Ao5 / Ao12, hiệu ứng pháo hoa ăn mừng kỷ lục.
+- **Tài khoản Google & Bảng xếp hạng (Supabase)**: Tích lũy điểm kinh nghiệm XP, thăng cấp Level, tranh tài Top 20 Kỷ lục Server.
+- **Giao diện Trắng Be ấm áp (Warm White & Beige)**: Dịu mắt, thân thiện và tối ưu hiển thị trên cả máy tính, máy tính bảng lẫn điện thoại.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Khởi chạy dự án
+```bash
+npm install
+npm run dev
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.

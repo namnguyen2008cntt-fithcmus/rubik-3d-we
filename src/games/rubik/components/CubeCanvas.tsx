@@ -45,12 +45,12 @@ interface CubeCanvasProps {
   onPaintSticker?: (face: FaceName, index: number) => void
   guidedOverlay?: CanvasGuidedOverlayProps | null
   freeplayOverlay?: CanvasFreeplayOverlayProps | null
+  onlineCountdown?: number | null
 }
 
 const BASE_CAMERA_UNIT = new THREE.Vector3(4.5, 3.7, 5.1)
 
 function getCameraPosForSize(size: CubeSize): THREE.Vector3 {
-  // Hệ tọa độ cubie bước nhảy 2 có bề rộng tổng cộng là 2 * size -> tỉ lệ chuẩn hóa = (2 * size) / 3
   const scale = (2 * size) / 3
   return BASE_CAMERA_UNIT.clone().multiplyScalar(scale)
 }
@@ -62,6 +62,7 @@ export function CubeCanvas({
   onPaintSticker,
   guidedOverlay,
   freeplayOverlay,
+  onlineCountdown = null,
 }: CubeCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const controlsRef = useRef<OrbitControls | null>(null)
@@ -76,7 +77,6 @@ export function CubeCanvas({
     onPaintStickerRef.current = onPaintSticker
   }, [isPaintMode, onPaintSticker])
 
-  // Tự động căn chỉnh khoảng cách Camera & vùng bóng đổ khi đổi kích thước khối 2x2 / 3x3 / 4x4
   useEffect(() => {
     const camera = cameraRef.current
     const controls = controlsRef.current
@@ -123,31 +123,33 @@ export function CubeCanvas({
     renderer.toneMappingExposure = 1.12
     container.appendChild(renderer.domElement)
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.35)
+    // Hệ thống ánh sáng ấm & tự nhiên giúp khung nhựa đen và cả 6 mặt màu (đặc biệt mặt Trắng) sắc nét trên nền be cát #EAE2D3
+    const ambientLight = new THREE.AmbientLight(0xfffdf8, 1.4)
     scene.add(ambientLight)
 
-    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.85)
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x8c7b65, 0.8)
     hemiLight.position.set(0, 20, 0)
     scene.add(hemiLight)
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.45)
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.4)
     keyLight.position.set(14, 22, 18)
     scene.add(keyLight)
 
-    const fillLight = new THREE.DirectionalLight(0xe2e8f0, 0.85)
+    const fillLight = new THREE.DirectionalLight(0xf5efe6, 0.85)
     fillLight.position.set(-16, -12, -14)
     scene.add(fillLight)
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.35)
+    const rimLight = new THREE.DirectionalLight(0xfde68a, 0.3)
     rimLight.position.set(-12, 16, -18)
     scene.add(rimLight)
 
+    // Bóng đổ mềm màu nâu cát ấm phía dưới khối Rubik
     const shadowGlow = new THREE.Mesh(
-      new THREE.RingGeometry(0.4, 2.8, 48),
+      new THREE.RingGeometry(0.35, 2.85, 48),
       new THREE.MeshBasicMaterial({
-        color: 0x0ea5e9,
+        color: 0x786852,
         transparent: true,
-        opacity: 0.07,
+        opacity: 0.12,
         side: THREE.DoubleSide,
       }),
     )
@@ -266,30 +268,32 @@ export function CubeCanvas({
 
   return (
     <div
-      className={`relative h-full w-full select-none overflow-hidden rounded-2xl border bg-radial-[at_50%_42%] from-slate-900/90 via-slate-950 to-slate-950 shadow-2xl transition ${
-        isPaintMode ? 'border-fuchsia-500/60 ring-1 ring-fuchsia-500/30' : 'border-slate-800/80'
+      className={`relative h-full w-full select-none overflow-hidden rounded-2xl border bg-radial-[at_50%_45%] from-[#F2EBE0] via-[#EAE2D3] to-[#DED4C2] shadow-inner transition ${
+        isPaintMode
+          ? 'border-amber-500 ring-2 ring-amber-500/30'
+          : 'border-[#D5CBB8]'
       }`}
     >
       <div
         ref={containerRef}
-        className={`h-full w-full ${
+        className={`h-full w-full touch-none ${
           isPaintMode ? 'cursor-crosshair active:cursor-grabbing' : 'cursor-grab active:cursor-grabbing'
         }`}
       />
 
       {/* Nhãn hướng dẫn góc trên trái */}
       {isPaintMode ? (
-        <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-130px)] items-center gap-2 rounded-full border border-fuchsia-500/50 bg-fuchsia-950/85 px-3 py-1.5 text-xs font-medium text-fuchsia-200 backdrop-blur-md">
-          <Paintbrush className="h-3.5 w-3.5 shrink-0 text-fuchsia-400" />
+        <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-130px)] items-center gap-2 rounded-full border border-amber-400/70 bg-amber-50/95 px-3 py-1.5 text-xs font-semibold text-amber-900 shadow-xs backdrop-blur-md">
+          <Paintbrush className="h-3.5 w-3.5 shrink-0 text-amber-600" />
           <span className="truncate">
-            Tô màu {cubeSize}x{cubeSize}: Bấm vào ô trên khối 3D hoặc sơ đồ 2D
+            Tô màu {cubeSize}×{cubeSize}: Bấm vào ô trên khối 3D hoặc sơ đồ 2D
           </span>
         </div>
       ) : (
-        <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-130px)] items-center gap-2 rounded-full border border-slate-800/90 bg-slate-900/75 px-3 py-1.5 text-xs text-slate-300 backdrop-blur-md">
-          <Compass className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+        <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-130px)] items-center gap-2 rounded-full border border-[#DFD6C7] bg-[#FFFDF9]/90 px-3 py-1.5 text-xs font-medium text-stone-700 shadow-xs backdrop-blur-md">
+          <Compass className="h-3.5 w-3.5 shrink-0 text-amber-600" />
           <span className="truncate">
-            Khối {cubeSize}×{cubeSize} • Kéo chuột xoay 360°
+            Khối {cubeSize}×{cubeSize} • Kéo chuột / vuốt để xoay 360°
           </span>
         </div>
       )}
@@ -299,55 +303,67 @@ export function CubeCanvas({
         type="button"
         onClick={handleResetCamera}
         title="Đặt lại góc nhìn Camera mặc định"
-        className="absolute top-3 right-3 flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-md transition hover:border-cyan-500/60 hover:bg-slate-800 hover:text-cyan-300 active:scale-95"
+        className="absolute top-3 right-3 flex items-center gap-1.5 rounded-xl border border-[#DFD6C7] bg-[#FFFDF9]/92 px-3 py-1.5 text-xs font-semibold text-stone-700 shadow-xs backdrop-blur-md transition hover:border-amber-500/60 hover:bg-white hover:text-amber-700 active:scale-95"
       >
-        <Eye className="h-3.5 w-3.5" />
+        <Eye className="h-3.5 w-3.5 text-amber-600" />
         <span>Góc chuẩn</span>
       </button>
 
+      {/* Đếm ngược 3 - 2 - 1 lớn chính giữa màn hình 3D khi bắt đầu trận Đấu Online 1v1 */}
+      {onlineCountdown !== null && onlineCountdown > 0 && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#FAF7F2]/55 backdrop-blur-[2px]">
+          <div className="flex h-28 w-28 animate-bounce items-center justify-center rounded-3xl border-2 border-amber-500 bg-[#FFFDF9] font-mono text-6xl font-black text-amber-600 shadow-xl">
+            {onlineCountdown}
+          </div>
+          <span className="mt-3 rounded-full border border-[#DFD6C7] bg-[#FFFDF9] px-4 py-1 text-xs font-extrabold text-stone-800 shadow-xs">
+            Chuẩn bị xuất phát cùng lúc!
+          </span>
+        </div>
+      )}
+
       {/* Đồng hồ HUD nổi cho chế độ Freeplay Speedcubing */}
       {freeplayOverlay && freeplayOverlay.phase !== 'idle' && (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 rounded-2xl border border-slate-700/80 bg-slate-950/85 px-5 py-2.5 shadow-2xl backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-3 left-1/2 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-col items-center gap-1 rounded-2xl border border-[#DFD6C7] bg-[#FFFDF9]/95 px-4 py-2 text-center shadow-md backdrop-blur-md sm:px-5 sm:py-2.5">
           <div className="flex items-center gap-2">
             <Timer
               className={`h-4 w-4 ${
                 freeplayOverlay.phase === 'ready'
-                  ? 'text-emerald-400'
+                  ? 'text-teal-600'
                   : freeplayOverlay.phase === 'running'
-                    ? 'animate-spin text-cyan-400'
-                    : 'text-amber-400'
+                    ? 'animate-spin text-amber-600'
+                    : 'text-amber-600'
               }`}
             />
             <span
               className={`font-mono text-2xl font-black tracking-wider sm:text-3xl ${
                 freeplayOverlay.phase === 'ready'
-                  ? 'text-emerald-300'
+                  ? 'text-teal-700'
                   : freeplayOverlay.phase === 'running'
-                    ? 'text-white'
+                    ? 'text-stone-800'
                     : freeplayOverlay.phase === 'finished'
-                      ? 'text-amber-300'
-                      : 'text-slate-400'
+                      ? 'text-amber-700'
+                      : 'text-stone-500'
               }`}
             >
               {formatTimerMs(freeplayOverlay.elapsedMs)}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold">
             {freeplayOverlay.phase === 'scrambling' && (
-              <span className="text-cyan-300">Đang xáo khối chuẩn WCA...</span>
+              <span className="text-amber-700">Đang xáo khối chuẩn WCA...</span>
             )}
             {freeplayOverlay.phase === 'ready' && (
-              <span className="text-emerald-400">
+              <span className="text-teal-700">
                 Sẵn sàng! Xoay nước đầu tiên để bắt đầu bấm giờ
               </span>
             )}
             {freeplayOverlay.phase === 'running' && (
-              <span className="text-slate-300">Đang tính giờ — tự dừng khi giải xong 100%</span>
+              <span className="text-stone-600">Đang tính giờ — tự dừng khi giải xong 100%</span>
             )}
             {freeplayOverlay.phase === 'finished' && (
-              <span className="flex items-center gap-1 text-amber-300">
-                {freeplayOverlay.isNewPb && <Trophy className="h-3.5 w-3.5 text-amber-400" />}
+              <span className="flex items-center gap-1 text-amber-700">
+                {freeplayOverlay.isNewPb && <Trophy className="h-3.5 w-3.5 text-amber-600" />}
                 {freeplayOverlay.isNewPb ? 'KỶ LỤC CÁ NHÂN MỚI (NEW PB)!' : 'Hoàn thành lượt giải!'}
               </span>
             )}
@@ -357,20 +373,20 @@ export function CubeCanvas({
 
       {/* Thanh điều khiển Hướng dẫn giải nổi trực tiếp trên sân khấu 3D */}
       {guidedOverlay && totalGuidedSteps > 0 && !isPaintMode && (
-        <div className="absolute right-3 bottom-3 left-3 mx-auto flex max-w-2xl flex-col gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/85 px-3.5 py-2.5 shadow-2xl backdrop-blur-md">
+        <div className="absolute right-3 bottom-3 left-3 mx-auto flex max-w-2xl flex-col gap-2 rounded-2xl border border-[#DFD6C7] bg-[#FFFDF9]/95 px-3.5 py-2.5 shadow-md backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="shrink-0 rounded-md bg-cyan-500/20 px-2 py-0.5 font-mono font-bold text-cyan-300">
+              <span className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 font-mono font-bold text-amber-800">
                 {guidedOverlay.stepCursor}/{totalGuidedSteps}
               </span>
               {isGuidedFinished ? (
-                <span className="truncate font-semibold text-emerald-300">
+                <span className="truncate font-bold text-teal-700">
                   Đã giải hoàn tất khối {cubeSize}×{cubeSize}!
                 </span>
               ) : (
                 activeGuidedStep && (
-                  <span className="truncate text-slate-200">
-                    <strong className="mr-1.5 font-mono text-cyan-300">
+                  <span className="truncate font-medium text-stone-700">
+                    <strong className="mr-1.5 font-mono text-amber-700">
                       [{activeGuidedStep.token}]
                     </strong>
                     {activeGuidedStep.moveExplanation}
@@ -380,7 +396,7 @@ export function CubeCanvas({
             </div>
 
             <div className="flex items-center gap-2">
-              <Gauge className="h-3.5 w-3.5 text-cyan-400" />
+              <Gauge className="h-3.5 w-3.5 text-teal-600" />
               <input
                 type="range"
                 min={0.5}
@@ -388,23 +404,23 @@ export function CubeCanvas({
                 step={0.25}
                 value={guidedOverlay.speedMultiplier}
                 onChange={(e) => guidedOverlay.onChangeSpeed(Number(e.target.value))}
-                className="h-1.5 w-20 cursor-pointer accent-cyan-400"
+                className="h-1.5 w-20 cursor-pointer accent-amber-600"
               />
-              <span className="w-8 font-mono text-[11px] font-bold text-cyan-300">
+              <span className="w-8 font-mono text-[11px] font-bold text-amber-700">
                 {guidedOverlay.speedMultiplier}x
               </span>
             </div>
           </div>
 
-          <div className="flex items-center justify-center gap-2">
+          <div className="grid grid-cols-4 gap-1.5 sm:flex sm:items-center sm:justify-center sm:gap-2">
             <button
               type="button"
               onClick={guidedOverlay.onRestartSolution}
               disabled={guidedOverlay.stepCursor === 0 && !guidedOverlay.isPlaying}
-              className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 disabled:opacity-40"
+              className="flex min-h-[34px] items-center justify-center gap-1 rounded-lg border border-[#E6DFD3] bg-[#F5EFE6] px-2 py-1.5 text-[11px] font-bold text-stone-700 transition hover:bg-[#EDE4D5] disabled:opacity-40 sm:px-2.5 sm:text-xs"
             >
-              <SkipBack className="h-3.5 w-3.5" />
-              <span>Đầu bài</span>
+              <SkipBack className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Đầu</span>
             </button>
 
             <button
@@ -415,31 +431,31 @@ export function CubeCanvas({
                 guidedOverlay.isEngineBusy ||
                 guidedOverlay.isPlaying
               }
-              className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-amber-500/60 hover:bg-slate-800 disabled:opacity-40"
+              className="flex min-h-[34px] items-center justify-center gap-1 rounded-lg border border-[#E6DFD3] bg-[#F5EFE6] px-2 py-1.5 text-[11px] font-bold text-stone-700 transition hover:border-amber-400 hover:bg-amber-50 disabled:opacity-40 sm:px-3 sm:text-xs"
             >
-              <ChevronLeft className="h-4 w-4" />
-              <span>Bước trước</span>
+              <ChevronLeft className="h-4 w-4 shrink-0" />
+              <span className="truncate">Trước</span>
             </button>
 
             <button
               type="button"
               onClick={guidedOverlay.onTogglePlay}
               disabled={isGuidedFinished}
-              className={`flex items-center gap-1.5 rounded-lg border px-4 py-1.5 text-xs font-bold transition disabled:opacity-40 ${
+              className={`flex min-h-[34px] items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-extrabold transition disabled:opacity-40 sm:px-4 sm:text-xs ${
                 guidedOverlay.isPlaying
-                  ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-                  : 'border-cyan-400 bg-cyan-500/25 text-cyan-100 hover:bg-cyan-500/35'
+                  ? 'border-amber-500 bg-amber-100 text-amber-800'
+                  : 'border-teal-600 bg-teal-600 text-white hover:bg-teal-700'
               }`}
             >
               {guidedOverlay.isPlaying ? (
                 <>
-                  <Pause className="h-3.5 w-3.5" />
-                  <span>Tạm dừng</span>
+                  <Pause className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Dừng</span>
                 </>
               ) : (
                 <>
-                  <Play className="h-3.5 w-3.5" />
-                  <span>Tự động chạy</span>
+                  <Play className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Tự chạy</span>
                 </>
               )}
             </button>
@@ -450,10 +466,10 @@ export function CubeCanvas({
               disabled={
                 isGuidedFinished || guidedOverlay.isEngineBusy || guidedOverlay.isPlaying
               }
-              className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/60 hover:bg-slate-800 disabled:opacity-40"
+              className="flex min-h-[34px] items-center justify-center gap-1 rounded-lg border border-[#E6DFD3] bg-[#F5EFE6] px-2 py-1.5 text-[11px] font-bold text-stone-700 transition hover:border-teal-500 hover:bg-teal-50 disabled:opacity-40 sm:px-3 sm:text-xs"
             >
-              <span>Bước tiếp</span>
-              <ChevronRight className="h-4 w-4" />
+              <span className="truncate">Tiếp</span>
+              <ChevronRight className="h-4 w-4 shrink-0" />
             </button>
           </div>
         </div>

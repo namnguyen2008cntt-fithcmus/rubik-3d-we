@@ -80,52 +80,51 @@ export function GuidedSolverPanel({
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-3.5 backdrop-blur-md">
+    <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-[#E6DFD3] bg-[#FFFDF9] p-3.5 shadow-xs">
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-200 uppercase">
-            <BookOpen className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+          <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-stone-800 uppercase">
+            <BookOpen className="h-3.5 w-3.5 shrink-0 text-teal-600" />
             <span>Hướng dẫn giải {cubeSize}×{cubeSize}</span>
           </div>
           {solution && totalSteps > 0 && (
-            <span className="rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyan-300">
+            <span className="rounded-full border border-teal-300 bg-teal-50 px-2 py-0.5 font-mono text-[11px] font-bold text-teal-800">
               {stepCursor}/{totalSteps} bước
             </span>
           )}
         </div>
 
-        {/* Tuỳ chọn phương pháp theo từng loại khối */}
         {cubeSize === 3 ? (
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#F5EFE6] p-1">
             <button
               type="button"
               onClick={() => onChangeSolverMode('cfop')}
-              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
                 solverMode === 'cfop'
-                  ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-500/50'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-teal-800 shadow-2xs ring-1 ring-teal-500/35'
+                  : 'text-stone-600 hover:text-stone-800'
               }`}
             >
-              <BookOpen className="h-3.5 w-3.5 shrink-0" />
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-teal-600" />
               <span className="truncate">CFOP 4 giai đoạn</span>
             </button>
 
             <button
               type="button"
               onClick={() => onChangeSolverMode('optimal')}
-              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
                 solverMode === 'optimal'
-                  ? 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-500/50'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-amber-800 shadow-2xs ring-1 ring-amber-500/35'
+                  : 'text-stone-600 hover:text-stone-800'
               }`}
             >
-              <Zap className="h-3.5 w-3.5 shrink-0" />
+              <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />
               <span className="truncate">Tối ưu ngắn nhất</span>
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">
-            <Cpu className="h-4 w-4 shrink-0 text-cyan-400" />
+          <div className="flex items-center gap-2 rounded-xl border border-[#E6DFD3] bg-[#FAF6EE] px-3 py-2 text-xs text-stone-600">
+            <Cpu className="h-4 w-4 shrink-0 text-teal-600" />
             <span>
               {cubeSize === 2
                 ? 'Thuật toán IDA* tìm lời giải ngắn nhất cho 8 viên góc khối 2×2.'
@@ -138,7 +137,7 @@ export function GuidedSolverPanel({
           type="button"
           disabled={!canSolve || isSolvingCompute}
           onClick={onSolve}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/20 transition hover:from-emerald-400 hover:to-cyan-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+          className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs transition hover:bg-teal-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
         >
           <Wand2 className="h-4 w-4 shrink-0" />
           <span className="truncate">{getButtonLabel()}</span>
@@ -146,14 +145,14 @@ export function GuidedSolverPanel({
       </div>
 
       {solveError && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+        <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
           {solveError}
         </div>
       )}
 
       {solution?.alreadySolved && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs font-medium text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+        <div className="flex items-center gap-2 rounded-xl border border-teal-300 bg-teal-50 px-3 py-2.5 text-xs font-bold text-teal-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600" />
           <span>
             Khối Rubik {cubeSize}×{cubeSize} hiện đã hoàn chỉnh 6 mặt! Hãy bấm Scramble hoặc Nhập màu để thử giải.
           </span>
@@ -162,15 +161,15 @@ export function GuidedSolverPanel({
 
       {solution && !solution.alreadySolved && totalSteps > 0 && (
         <div className="flex min-w-0 flex-col gap-3">
-          <div className="rounded-xl border border-cyan-500/35 bg-slate-950/90 p-3">
+          <div className="rounded-xl border border-[#DFD6C7] bg-[#FAF6EE] p-3">
             {isFinished ? (
-              <div className="flex items-center gap-2.5 text-emerald-300">
-                <Sparkles className="h-5 w-5 shrink-0 text-emerald-400" />
+              <div className="flex items-center gap-2.5 text-teal-800">
+                <Sparkles className="h-5 w-5 shrink-0 text-amber-600" />
                 <div>
-                  <div className="text-sm font-bold">
+                  <div className="text-sm font-black">
                     Hoàn tất giải khối {cubeSize}×{cubeSize}!
                   </div>
-                  <div className="text-xs text-slate-400">
+                  <div className="text-xs text-stone-600">
                     Đã thực hiện trọn vẹn {totalSteps} bước công thức.
                   </div>
                 </div>
@@ -179,17 +178,17 @@ export function GuidedSolverPanel({
               currentStep && (
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-semibold text-cyan-400">
+                    <div className="text-[11px] font-extrabold text-teal-700">
                       {currentStep.phaseTitle}
                     </div>
-                    <div className="mt-0.5 text-xs font-medium text-slate-200">
+                    <div className="mt-0.5 text-xs font-semibold text-stone-800">
                       {currentStep.subGoal}
                     </div>
-                    <div className="mt-1 text-[11px] text-slate-400">
+                    <div className="mt-1 text-[11px] text-stone-600">
                       👉 {currentStep.moveExplanation}
                     </div>
                   </div>
-                  <div className="flex h-12 min-w-12 shrink-0 flex-col items-center justify-center rounded-xl border border-cyan-400/60 bg-cyan-500/20 px-2 font-mono text-base font-black text-cyan-200 shadow-inner">
+                  <div className="flex h-12 min-w-12 shrink-0 flex-col items-center justify-center rounded-xl border border-amber-400 bg-amber-100 px-2 font-mono text-base font-black text-amber-900 shadow-2xs">
                     {currentStep.token}
                   </div>
                 </div>
@@ -201,7 +200,7 @@ export function GuidedSolverPanel({
                 type="button"
                 onClick={onRestartSolution}
                 disabled={stepCursor === 0 && !isPlaying}
-                className="flex items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900 px-2 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-[#E6DFD3] bg-white px-2 py-2 text-xs font-bold text-stone-700 transition hover:bg-[#F5EFE6] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <SkipBack className="h-3.5 w-3.5" />
                 <span>Đầu</span>
@@ -211,7 +210,7 @@ export function GuidedSolverPanel({
                 type="button"
                 onClick={onPrevStep}
                 disabled={stepCursor === 0 || isEngineBusy || isPlaying}
-                className="flex items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900 px-2 py-2 text-xs font-semibold text-slate-200 transition hover:border-amber-500/50 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-[#E6DFD3] bg-white px-2 py-2 text-xs font-bold text-stone-700 transition hover:border-amber-400 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4" />
                 <span>Trước</span>
@@ -221,10 +220,10 @@ export function GuidedSolverPanel({
                 type="button"
                 onClick={onTogglePlay}
                 disabled={isFinished}
-                className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                className={`flex min-h-[36px] items-center justify-center gap-1 rounded-lg border px-2 py-2 text-xs font-extrabold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   isPlaying
-                    ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-                    : 'border-cyan-400/70 bg-cyan-500/25 text-cyan-100 hover:bg-cyan-500/35'
+                    ? 'border-amber-500 bg-amber-100 text-amber-900'
+                    : 'border-teal-600 bg-teal-600 text-white hover:bg-teal-700'
                 }`}
               >
                 {isPlaying ? (
@@ -244,16 +243,16 @@ export function GuidedSolverPanel({
                 type="button"
                 onClick={onNextStep}
                 disabled={isFinished || isEngineBusy || isPlaying}
-                className="flex items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900 px-2 py-2 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/50 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-[#E6DFD3] bg-white px-2 py-2 text-xs font-bold text-stone-700 transition hover:border-teal-500 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span>Tiếp</span>
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-2.5 flex items-center gap-2.5 border-t border-slate-800/80 pt-2.5 text-xs">
-              <div className="flex shrink-0 items-center gap-1 text-slate-400">
-                <Gauge className="h-3.5 w-3.5 text-cyan-400" />
+            <div className="mt-2.5 flex items-center gap-2.5 border-t border-[#E6DFD3] pt-2.5 text-xs">
+              <div className="flex shrink-0 items-center gap-1 font-medium text-stone-600">
+                <Gauge className="h-3.5 w-3.5 text-teal-600" />
                 <span>Tốc độ:</span>
               </div>
               <input
@@ -263,9 +262,9 @@ export function GuidedSolverPanel({
                 step={0.25}
                 value={speedMultiplier}
                 onChange={(e) => onChangeSpeed(Number(e.target.value))}
-                className="h-1.5 flex-1 cursor-pointer accent-cyan-400"
+                className="h-1.5 flex-1 cursor-pointer accent-amber-600"
               />
-              <span className="w-9 shrink-0 text-right font-mono text-[11px] font-bold text-cyan-300">
+              <span className="w-9 shrink-0 text-right font-mono text-[11px] font-bold text-amber-700">
                 {speedMultiplier.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}x
               </span>
             </div>
@@ -275,24 +274,24 @@ export function GuidedSolverPanel({
             {solution.phases.map((phase) => (
               <div
                 key={phase.id}
-                className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/65 p-2.5"
+                className="flex flex-col gap-2 rounded-xl border border-[#E6DFD3] bg-[#FAF6EE] p-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-100">{phase.title}</span>
-                  <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
+                  <span className="text-xs font-extrabold text-stone-800">{phase.title}</span>
+                  <span className="shrink-0 rounded-md border border-[#E6DFD3] bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-600">
                     {phase.moveCount} bước
                   </span>
                 </div>
-                <p className="text-[11px] leading-relaxed text-slate-400">{phase.summary}</p>
+                <p className="text-[11px] leading-relaxed text-stone-600">{phase.summary}</p>
 
                 <div className="flex flex-col gap-2">
                   {phase.subGroups.map((group, gIdx) => (
                     <div
                       key={`${phase.id}-${gIdx}`}
-                      className="rounded-lg border border-slate-800/90 bg-slate-900/70 p-2"
+                      className="rounded-lg border border-[#E6DFD3] bg-white p-2"
                     >
-                      <div className="text-[11px] font-semibold text-slate-300">{group.title}</div>
-                      <div className="mb-1.5 text-[10px] text-slate-400">{group.explanation}</div>
+                      <div className="text-[11px] font-bold text-stone-800">{group.title}</div>
+                      <div className="mb-1.5 text-[10px] text-stone-500">{group.explanation}</div>
                       <div className="flex flex-wrap gap-1">
                         {group.stepIndices.map((idx) => {
                           const step = solution.steps[idx]
@@ -304,10 +303,10 @@ export function GuidedSolverPanel({
                               ref={isCurrent ? activeTokenRef : null}
                               className={`inline-flex items-center rounded px-1.5 py-0.5 font-mono text-xs font-bold transition ${
                                 isCurrent
-                                  ? 'scale-105 bg-cyan-500 text-slate-950 shadow-sm shadow-cyan-400/50 ring-2 ring-cyan-300'
+                                  ? 'scale-105 bg-amber-600 text-white shadow-xs ring-2 ring-amber-300'
                                   : isDone
-                                    ? 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                                    : 'border border-slate-700/80 bg-slate-800 text-slate-200'
+                                    ? 'border border-teal-300 bg-teal-50 text-teal-800'
+                                    : 'border border-[#E6DFD3] bg-[#F5EFE6] text-stone-700'
                               }`}
                             >
                               {step.token}
